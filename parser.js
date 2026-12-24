@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   /* ------------------------------------------------------------------ *
    *  역할 사전
@@ -28,6 +28,7 @@
     '남동생': { label: '남동생', sex: 'male' },
     '여동생': { label: '여동생', sex: 'female' },
     '동생': { label: '동생', sex: 'unknown' },
+    '한부모': { label: '한부모', sex: 'unknown' },
     '배우자': { label: '배우자', sex: 'unknown' },
     '남편': { label: '남편', sex: 'male' },
     '아내': { label: '아내', sex: 'female' },
@@ -59,7 +60,7 @@
     ['아들', '아들'], ['딸', '딸'],
     ['형님', '형'], ['올케', '올케_unused'], ['오빠', '오빠'], ['누나', '누나'], ['언니', '언니'], ['형', '형'], ['동생', '동생'],
     ['며느리', '며느리'], ['사위', '사위'],
-    ['부모님', '부모'], ['친부모', '부모'], ['부모', '부모'],
+    ['부모님', '부모'], ['친부모', '부모'], ['부모', '부모'], ['한부모', '한부모'],
     ['외조부', '외조부'], ['외조모', '외조모'], ['조부', '조부'], ['조모', '조모'],
     ['부', '부'], ['모', '모']
   ].filter(function (pair) { return pair[1] !== '올케_unused'; });
@@ -387,28 +388,32 @@
     var peopleByKey = {};
     var people = [];
     var expandedRead = {};
+    function ensurePerson(key) {
+      var person = peopleByKey[key];
+      if (person) return person;
+      var info = ROLE_INFO[key] || { label: key, sex: 'unknown' };
+      person = {
+        id: 'p' + (people.length + 1),
+        name: info.label,
+        role: info.label,
+        sex: info.sex,
+        age: null,
+        deceased: false,
+        caregiver: false,
+        index: false,
+        cohabit: false,
+        note: '',
+        _key: key,
+        _mentions: []
+      };
+      peopleByKey[key] = person;
+      people.push(person);
+      return person;
+    }
+
     mentions.forEach(function (mt) {
       var key = mt.key;
-      var person = peopleByKey[key];
-      if (!person) {
-        var info = ROLE_INFO[key] || { label: key, sex: 'unknown' };
-        person = {
-          id: 'p' + (people.length + 1),
-          name: info.label,
-          role: info.label,
-          sex: info.sex,
-          age: null,
-          deceased: false,
-          caregiver: false,
-          index: false,
-          cohabit: false,
-          note: '',
-          _key: key,
-          _mentions: []
-        };
-        peopleByKey[key] = person;
-        people.push(person);
-      }
+      var person = ensurePerson(key);
       if (!mt.expandedFrom) {
         readDescriptorAndAge(text, mt, person, nowYear);
       } else {
@@ -421,6 +426,30 @@
       }
       person._mentions.push(mt);
     });
+
+    // 짧은 구어체 가구 유형: "조손가정" 처럼 역할 이름이 없어도 기본 구조를 만든다
+    if (/조손\s*(?:가정|세대|가구|양육|집안)?/.test(text) &&
+        !peopleByKey['조부'] && !peopleByKey['조모'] && !peopleByKey['외조부'] && !peopleByKey['외조모'] &&
+        !peopleByKey['부'] && !peopleByKey['모']) {
+      var gmPerson = ensurePerson('조모');
+      gmPerson.caregiver = true;
+      gmPerson.cohabit = true;
+      if (!gmPerson.note) gmPerson.note = '조손가정';
+    }
+    if (peopleByKey['한부모']) {
+      peopleByKey['한부모'].caregiver = true;
+      peopleByKey['한부모'].cohabit = true;
+    }
+
+    // 중심 인물(본인)이 빠진 짧은 문장: 부모·조부모·형제만 언급됐으면 '본인'을 자동 생성한다.
+    // (아들·딸·손자·손녀가 직접 언급된 경우는 그 아이를 중심 인물로 두므로 만들지 않는다)
+    if (people.length && !peopleByKey['본인'] && !people.some(function (p) { return p.index; })) {
+      var hasFocalChild = ['아들', '딸', '손자', '손녀'].some(function (k) { return !!peopleByKey[k]; });
+      if (!hasFocalChild) {
+        var selfPerson = ensurePerson('본인');
+        selfPerson.index = true;
+      }
+    }
 
     if (!people.length) {
       // 가족 언급이 없어도 자원만 있을 수 있다 → 아래 자원 추출로 넘어간다
@@ -556,6 +585,26 @@
         }
         var pair = pickPairForKeyword(meta, m.index, m.index + kw.length);
         if (!pair) continue;
+        if (kw === '동거') {
+          // '외조모와 동거'처럼 함께 사는 상대가 조부모·자녀 세대면 부부 관계선이 아니라 동거(가구)로만 본다
+          var parentKeys = ['부', '모', '새어머니', '새아버지', '조부', '조모', '외조부', '외조모'];
+          var childKeys = ['본인', '형', '오빠', '누나', '언니', '남동생', '여동생', '동생', '아들', '딸', '손자', '손녀'];
+          var pairKeys = [pair[0]._key, pair[1]._key];
+          var isCrossGeneration = (parentKeys.indexOf(pairKeys[0]) !== -1 && childKeys.indexOf(pairKeys[1]) !== -1) ||
+            (childKeys.indexOf(pairKeys[0]) !== -1 && parentKeys.indexOf(pairKeys[1]) !== -1);
+          if (isCrossGeneration) continue;
+          // '외조모와 동거'의 '와' 뒤에 바로 동거가 오면 가구 표현으로 보고, 직계 조부모·형제는 부부쌍에서 제외
+          var beforeKw = meta.text.slice(0, m.index);
+          var attachedKey = '';
+          for (var bi = meta.mentions.length - 1; bi >= 0; bi--) {
+            var am = meta.mentions[bi];
+            if (am.end > m.index) continue;
+            var agap = meta.text.slice(am.end, m.index);
+            if (/^[)）]?\s*(?:과|와|랑|이랑|하고)\s*$/.test(agap)) { attachedKey = am.key; break; }
+            if (agap.trim() !== '' && !/^[)）]?\s*$/.test(agap)) break;
+          }
+          if (attachedKey && ['조부', '조모', '외조부', '외조모', '형', '오빠', '누나', '언니', '남동생', '여동생', '동생', '손자', '손녀'].indexOf(attachedKey) !== -1) continue;
+        }
         var year = findYearBefore(meta.text, m.index);
         var label = '';
         if (kw === '재혼') label = '재혼' + (year ? ' ' + year : '');
@@ -611,6 +660,42 @@
       return [before[before.length - 1]];
     }
 
+    // 조사 뒤에 한글이 바로 이어지면 조사가 아니다 (예: '부모 이혼'의 '이'를 주격 조사로 오인하지 않게)
+    function strictTopicMarker(sentenceText, mention, limit) {
+      var tail = sentenceText.slice(mention.end, Math.min(limit, mention.end + 60));
+      tail = tail.replace(/^\s*(?:[\(（][^\)）]{0,60}[\)）])?\s*(?:[\)）])?\s*/, '');
+      var m = tail.match(/^(께서는|께서|에서는|에게는|에게|한테는|한테|이랑|랑|하고|은|는|이|가|을|를|의|와|과|도|만|에|로|으로)(?=\s|$|[,.)·/])/);
+      return m ? m[1] : '';
+    }
+
+    // '조모와 생활', '아버지·새어머니와 함께 살고'처럼 함께 사는 상대를 고른다.
+    // 절 전체를 칠하지 않고 키워드 앞의 연결된 사람(과/와/랑/하고/·/,)과 절 주어만 표시한다.
+    function pickCohabitMentions(meta, kwStart) {
+      var cr = clauseRange(meta.text, kwStart);
+      var ms = meta.mentions.filter(function (m) { return m.start >= cr[0] && m.end <= cr[1]; });
+      if (!ms.length) ms = meta.mentions;
+      var before = ms.filter(function (m) { return m.end <= kwStart; });
+      if (!before.length) return [];
+      var picked = [before[before.length - 1]];
+      var li = before.length - 1;
+      for (var i = li - 1; i >= 0; i--) {
+        var prev = before[i], next = before[i + 1];
+        if (prev.key === next.key && Math.abs(prev.start - next.start) < 2) continue;
+        var gap = meta.text.slice(prev.end, next.start);
+        if (/^[)）]?\s*[·,/]?\s*(?:과|와|랑|이랑|하고)?\s*[·,/]?\s*$/.test(gap) && /(?:과|와|랑|이랑|하고|[·,/])/.test(gap)) {
+          if (!picked.some(function (p) { return p.key === prev.key; })) picked.push(prev);
+        } else break;
+      }
+      // 절의 주어(은/는/이/가)도 함께 사는 사람이다 (예: '본인은 아버지·새어머니와 함께 살고')
+      ms.forEach(function (m) {
+        if (m.end > kwStart) return;
+        if (picked.some(function (p) { return p.key === m.key; })) return;
+        var mk = strictTopicMarker(meta.text, m, kwStart);
+        if (isTopicParticle(mk) || isSubjectParticle(mk)) picked.push(m);
+      });
+      return picked;
+    }
+
     sentenceMeta.forEach(function (meta) {
       var st = meta.text;
       if (!meta.mentions.length) return;
@@ -641,16 +726,22 @@
       }
       // '주양육'이라고 단독으로 적힌 경우(예: 조모(76, 주양육))는 위 괄호 파서가 처리
 
-      // 동거
-      var coRe = /(함께\s*살|같이\s*살|동거|함께\s*거주|같이\s*거주)/g;
+      // 동거·생활 (짧은 구어체: '외조모와 생활', '할머니랑 삼', '조모와 거주', '함께 살고')
+      var coRe = /(?:함께|같이)\s*(?:살|삼|생활|거주)|(?:랑|이랑|와|과|하고)\s*(?:살|삼|생활|거주)|동거|거주/g;
       var co;
       while ((co = coRe.exec(st))) {
-        var ccr = clauseRange(st, co.index);
-        meta.mentions.forEach(function (mt) {
-          if (mt.start < ccr[0] || mt.end > ccr[1]) return;
+        var coMentions = pickCohabitMentions(meta, co.index);
+        if (!coMentions.length) continue;
+        coMentions.forEach(function (mt) {
           var p = peopleByKey[mt.key];
-          if (p) p.cohabit = true;
+          if (!p) return;
+          p.cohabit = true;
+          if (p._key !== '본인' && p.note.indexOf('동거') === -1) {
+            p.note = p.note ? (p.note + ' · 동거') : '동거';
+          }
         });
+        // 함께 사는 사람이 있으면 중심 인물(본인)도 같은 가구로 본다
+        if (peopleByKey['본인']) peopleByKey['본인'].cohabit = true;
       }
 
       // 메모 키워드
@@ -821,7 +912,7 @@
     if (indexPerson) children.push(indexPerson);
     siblingKeys.forEach(function (k) { if (byKey[k] && children.indexOf(byKey[k]) === -1) children.push(byKey[k]); });
 
-    var father = byKey['부'], mother = byKey['모'];
+    var father = byKey['부'], mother = byKey['모'], singleParent = byKey['한부모'];
     if (children.length) {
       if (father && mother) {
         var uf = ensureUnion(father, mother, null, '');
@@ -829,8 +920,24 @@
       } else if (father || mother) {
         var single = ensureSingleUnion(father || mother);
         children.forEach(function (c) { addChild(single, c); });
-      } else if (indexPerson) {
-        siblingKeys.forEach(function (k) { if (byKey[k]) addSibling(byKey[k], indexPerson); });
+      } else if (singleParent) {
+        var usp = ensureSingleUnion(singleParent);
+        children.forEach(function (c) { addChild(usp, c); });
+      } else {
+        // 부모 없이 조부모만 언급된 경우(예: '할머니랑 삼', '외조모와 생활'): 본인을 조부모 아래에 연결
+        var gpPairs = [[byKey['조부'], byKey['조모']], [byKey['외조부'], byKey['외조모']]];
+        var linkedGp = false;
+        for (var gi = 0; gi < gpPairs.length; gi++) {
+          var gA = gpPairs[gi][0], gB = gpPairs[gi][1];
+          if (!gA && !gB) continue;
+          var gu = (gA && gB) ? ensureUnion(gA, gB, null, '') : ensureSingleUnion(gA || gB);
+          children.forEach(function (c) { addChild(gu, c); });
+          linkedGp = true;
+          break;
+        }
+        if (!linkedGp && indexPerson) {
+          siblingKeys.forEach(function (k) { if (byKey[k]) addSibling(byKey[k], indexPerson); });
+        }
       }
     }
 

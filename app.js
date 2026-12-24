@@ -36,7 +36,7 @@
   var isComposing = false;
   var toastTimer = null;
   var fontCssCache = null;
-  var mic = { supported: false, listening: false, rec: null, baseText: '', gotFinal: false };
+  var mic = { supported: false, listening: false, rec: null, baseText: '', finalText: '', gotFinal: false };
 
   /* ------------------------------------------------------------------ */
   /* helpers                                                             */
@@ -798,24 +798,26 @@
 
     mic.rec = rec;
     mic.baseText = els.inputText.value.trim();
+    mic.finalText = '';
     mic.gotFinal = false;
 
     rec.onstart = function () {
       mic.listening = true;
+      mic.baseText = els.inputText.value.trim(); // 녹음 시작 시점의 기존 입력값을 고정 저장
+      mic.finalText = '';
+      mic.gotFinal = false;
       setMicUI(true);
       showMicHint('듣고 있어요… 말씀을 마치면 버튼을 한 번 더 눌러 주세요.', false);
     };
     rec.onresult = function (event) {
-      var interim = '';
-      var finals = '';
-      for (var i = 0; i < event.results.length; i++) {
-        var res = event.results[i];
-        if (res.isFinal) { finals += res[0].transcript; mic.gotFinal = true; }
-        else interim += res[0].transcript;
-      }
-      var spoken = (finals + interim).trim();
+      // 안드로이드 크롬은 결과를 누적해 반복 전달하므로 speech.js에서 매번 0번부터 새로 조립한다
+      if (!window.GenogramSpeech) return;
+      var merged = window.GenogramSpeech.mergeSession(mic.finalText, event);
+      mic.finalText = merged.final;
+      if (merged.gotFinal) mic.gotFinal = true;
+      var spoken = merged.text.trim();
       if (spoken) {
-        els.inputText.value = (mic.baseText ? mic.baseText + ' ' : '') + spoken;
+        els.inputText.value = window.GenogramSpeech.composeWithBase(mic.baseText, spoken);
       }
     };
     rec.onerror = function (event) {

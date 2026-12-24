@@ -418,6 +418,162 @@ test('22 내장 샘플 3종 파싱 통계', () => {
   assert.equal(st.relations, 4);
 });
 
+/* 23. 짧은 구어체 — "부모 이혼 외조모와 생활" (실기기 스크린샷 버그 회귀) */
+test('23 구어체: "부모 이혼 외조모와 생활" → 부·모 이혼, 본인 중심, 외조모 동거', () => {
+  const m = P.parse('부모 이혼 외조모와 생활', NOW);
+  assert.equal(m.people.length, 4);
+  const self = byName(m, '본인');
+  assert.ok(self, '본인이 자동 생성되어야 한다');
+  assert.equal(self.index, true);
+  assert.equal(self.cohabit, true);
+  assert.equal(byName(m, '부').index, false);
+  assert.equal(byName(m, '모').index, false);
+  assert.equal(byName(m, '외조모').index, false, '외조모가 중심 인물이 되면 안 된다');
+  assert.equal(byName(m, '부').sex, 'male');
+  assert.equal(byName(m, '모').sex, 'female');
+  assert.equal(byName(m, '외조모').sex, 'female');
+
+  const u = unionBetween(m, '부', '모');
+  assert.ok(u, '부-모 이혼 관계선');
+  assert.equal(u.type, 'divorced');
+  assert.equal(u.label, '이혼');
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+
+  const ug = m.unions.find((x) => x.a === byName(m, '외조모').id && x.b === null);
+  assert.ok(ug, '외조모 → 모 (외가 세대)');
+  assert.deepEqual(childrenNames(m, ug), ['모']);
+
+  assert.equal(byName(m, '외조모').cohabit, true);
+  assert.match(byName(m, '외조모').note, /동거/);
+  assert.equal(m.householdName, '본인 · 외조모 가구');
+});
+
+/* 24. 쉼표가 있는 같은 구어체 */
+test('24 구어체: "부모 이혼, 외조모와 생활"도 같은 구조', () => {
+  const m = P.parse('부모 이혼, 외조모와 생활', NOW);
+  assert.equal(m.people.length, 4);
+  assert.equal(byName(m, '본인').index, true);
+  assert.equal(byName(m, '외조모').index, false);
+  const u = unionBetween(m, '부', '모');
+  assert.equal(u.type, 'divorced');
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+  const ug = m.unions.find((x) => x.a === byName(m, '외조모').id && x.b === null);
+  assert.deepEqual(childrenNames(m, ug), ['모']);
+  assert.equal(byName(m, '외조모').cohabit, true);
+  assert.equal(m.householdName, '본인 · 외조모 가구');
+});
+
+/* 25. "부모 별거 조모와 거주" */
+test('25 구어체: "부모 별거 조모와 거주" → 부·모 별거, 조모 세대, 본인 중심', () => {
+  const m = P.parse('부모 별거 조모와 거주', NOW);
+  assert.equal(m.people.length, 4);
+  assert.equal(byName(m, '본인').index, true);
+  assert.equal(byName(m, '조모').index, false);
+  const u = unionBetween(m, '부', '모');
+  assert.equal(u.type, 'separated');
+  assert.equal(u.label, '별거');
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+  const ug = m.unions.find((x) => x.a === byName(m, '조모').id && x.b === null);
+  assert.deepEqual(childrenNames(m, ug), ['부']);
+  assert.equal(byName(m, '조모').cohabit, true);
+  assert.match(byName(m, '조모').note, /동거/);
+  assert.equal(m.householdName, '본인 · 조모 가구');
+});
+
+/* 26. "부모 이혼 외할머니랑 삼" (외할머니 = 외조모, 구어체 '삼') */
+test('26 구어체: "부모 이혼 외할머니랑 삼" → 외조모 동거, 부·모 이혼 유지', () => {
+  const m = P.parse('부모 이혼 외할머니랑 삼', NOW);
+  assert.equal(m.people.length, 4);
+  assert.equal(byName(m, '본인').index, true);
+  assert.equal(byName(m, '외조모').cohabit, true);
+  const u = unionBetween(m, '부', '모');
+  assert.equal(u.type, 'divorced');
+  assert.equal(m.unions.length, 2, "'와/랑' 뒤 동거를 부부 동거선으로 오인하면 안 된다");
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+  const ug = m.unions.find((x) => x.a === byName(m, '외조모').id && x.b === null);
+  assert.deepEqual(childrenNames(m, ug), ['모']);
+});
+
+/* 26-2. "부모 이혼 외조모와 동거" — 동거 키워드가 부·모 관계를 덮어쓰지 않는다 */
+test('26-2 구어체: "부모 이혼 외조모와 동거" → 부·모는 이혼 유지, 외조모만 동거', () => {
+  const m = P.parse('부모 이혼 외조모와 동거', NOW);
+  const u = unionBetween(m, '부', '모');
+  assert.equal(u.type, 'divorced');
+  assert.equal(m.unions.length, 2);
+  assert.equal(byName(m, '외조모').cohabit, true);
+  assert.equal(byName(m, '부').cohabit, false);
+  assert.equal(byName(m, '모').cohabit, false);
+  assert.equal(byName(m, '본인').index, true);
+});
+
+/* 27. 짧은 부모 관계 표현 — 이혼·별거·재혼·사망 */
+test('27 구어체: "부모 이혼/별거/재혼/사망" → 본인 자동 생성 + 관계/사망 표시', () => {
+  const cases = [
+    ['부모 이혼', 'divorced', '이혼'],
+    ['부모 별거', 'separated', '별거'],
+    ['부모 재혼', 'married', '재혼']
+  ];
+  cases.forEach(([text, type, label]) => {
+    const m = P.parse(text, NOW);
+    assert.equal(m.people.length, 3, text + ' 인물 3명');
+    assert.equal(byName(m, '본인').index, true, text + ' 본인 중심');
+    const u = unionBetween(m, '부', '모');
+    assert.equal(u.type, type, text + ' 관계 유형');
+    assert.equal(u.label, label, text + ' 관계 라벨');
+    assert.deepEqual(childrenNames(m, u), ['본인'], text + ' 자녀');
+  });
+  const dead = P.parse('부모 사망', NOW);
+  assert.equal(dead.people.length, 3);
+  assert.equal(byName(dead, '본인').index, true);
+  assert.equal(byName(dead, '부').deceased, true);
+  assert.equal(byName(dead, '모').deceased, true);
+  assert.deepEqual(childrenNames(dead, unionBetween(dead, '부', '모')), ['본인']);
+});
+
+/* 28. 조부모와의 생활만 있는 짧은 문장 — 조부모가 중심이 되지 않고 본인이 중심 */
+test('28 구어체: 조부모와 생활/삼/거주/동거만 있어도 본인이 중심 인물', () => {
+  const cases = [
+    ['외조모와 생활', '외조모'],
+    ['할머니랑 삼', '조모'],
+    ['외할머니와 동거', '외조모'],
+    ['친할머니와 함께 삼', '조모'],
+    ['조모와 거주', '조모']
+  ];
+  cases.forEach(([text, gpName]) => {
+    const m = P.parse(text, NOW);
+    assert.equal(m.people.length, 2, text + ' 인물 2명');
+    assert.equal(byName(m, '본인').index, true, text + ' 본인 중심');
+    const gp = byName(m, gpName);
+    assert.ok(gp, text + ' ' + gpName);
+    assert.equal(gp.index, false, text + ' 조부모는 중심이 아님');
+    assert.equal(gp.cohabit, true, text + ' 동거');
+    assert.match(gp.note, /동거/, text + ' 메모');
+    const ug = m.unions.find((x) => x.a === gp.id && x.b === null);
+    assert.ok(ug, text + ' 한쪽 조부모 연결');
+    assert.deepEqual(childrenNames(m, ug), ['본인'], text + ' 본인 연결');
+    assert.equal(m.householdName, '본인 · ' + gpName + ' 가구', text + ' 가구명');
+  });
+});
+
+/* 29. 가구 유형 단어만 있는 경우 — 조손가정 / 한부모 */
+test('29 구어체: "조손가정"·"한부모"만 적어도 본인 중심의 기본 구조를 만든다', () => {
+  const j = P.parse('조손가정', NOW);
+  assert.equal(j.people.length, 2);
+  assert.equal(byName(j, '본인').index, true);
+  assert.equal(byName(j, '조모').caregiver, true);
+  const ug = j.unions.find((x) => x.a === byName(j, '조모').id && x.b === null);
+  assert.deepEqual(childrenNames(j, ug), ['본인']);
+  assert.equal(j.warnings.length, 0);
+
+  const h = P.parse('한부모 가정', NOW);
+  assert.equal(h.people.length, 2);
+  assert.equal(byName(h, '본인').index, true);
+  assert.equal(byName(h, '한부모').caregiver, true);
+  const uh = h.unions.find((x) => x.a === byName(h, '한부모').id && x.b === null);
+  assert.deepEqual(childrenNames(h, uh), ['본인']);
+  assert.equal(h.warnings.length, 0);
+});
+
 console.log('\n말로 그리는 가계도 · 생태도 — parser.js 테스트');
 console.log(results.join('\n'));
 console.log('\n결과: ' + passed + '개 통과 / ' + failed + '개 실패 (전체 ' + (passed + failed) + '개)\n');
