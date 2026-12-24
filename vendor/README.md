@@ -39,7 +39,7 @@ esbuild entry-ecomap.js --bundle --format=iife --minify --legal-comments=inline 
 
 - `renderer.js` 가 데이터 모델을 Schematex DSL로 만들고 `parseGenogram/layoutGenogram/renderGenogram`, `parseEcomap/layoutEcomap/renderEcomap` 을 호출합니다.
 - Schematex가 만든 SVG의 `data-individual-id`, `data-system-id`, `data-from`, `data-to`, `data-relationship-type` 속성을 그대로 이용해 노드·관계선 클릭 편집을 연결합니다.
-- 2026·2027 트렌드 색감(Tranformative Teal · Warm Coral · Soft Indigo)은 원본 SVG의 기본 스타일 뒤에 앱 테마 CSS를 덧씌워 입힙니다.
+- 2026·2027 트렌드 색감(Transformative Teal · Warm Coral · Soft Indigo)은 원본 SVG의 기본 스타일 뒤에 앱 테마 CSS를 덧씌워 입힙니다.
 - Schematex가 기본으로 그리는 영문 범례(`.schematex-legend`)는 지우고, 한국어 범례를 앱 UI에서 제공합니다.
 - 오른쪽 부모만 있는 한부모 가족은 Schematex의 부부선 문법을 그대로 쓰고, 빈 짝(phantom) 노드와 선은 렌더 후 DOM에서 숨겨 한쪽 부모 양육선으로 보이게 했습니다.
 
