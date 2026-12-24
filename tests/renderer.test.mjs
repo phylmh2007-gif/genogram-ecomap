@@ -109,6 +109,50 @@ test('08 테마 CSS에 2026·2027 팔레트와 Pretendard가 들어 있다', () 
   assert.match(R.ECOMAP_THEME_CSS, /schematex-ecomap-connection-strong/);
 });
 
+test('09 실기기 문장(이혼 진행 중·부–본인 친밀·지지·월 1회 만남)이 가계도 DSL과 SVG로 그려진다', () => {
+  const m = P.parse('이혼 과정으로 엄마와 함께 살고 있으며 아버지와는 한 달에 한 번씩 만나서 관계가 좋음', { nowYear: 2026 });
+  const built = R.buildGenogramDSL(m);
+  assert.match(built.dsl, /p2 -\/- p1 "이혼 진행 중"\n\s+p3/);
+  assert.match(built.dsl, /p3 -close- p2 "관계 좋음 · 월 1회 만남"/);
+  const raw = R.renderGenogramRaw(m);
+  assert.ok(raw.svg.length > 5000, 'svg length');
+  assert.match(raw.svg, /class="schematex-genogram-emotional schematex-genogram-emotional-close"/);
+  assert.match(raw.svg, /data-from="p3" data-to="p2"/);
+  assert.match(raw.svg, /관계 좋음 · 월 1회 만남/);
+  assert.match(raw.svg, /이혼 진행 중/);
+});
+
+test('10 정서 관계선 5종(친밀·지지·갈등·단절·소원)이 모두 Schematex 정서선으로 그려진다', () => {
+  const m = P.normalizeModel({
+    people: [
+      { name: '부', sex: 'male', age: 52 },
+      { name: '모', sex: 'female', age: 48 },
+      { name: '본인', index: true, sex: 'unknown', age: 16 }
+    ],
+    unions: [{ a: '부', b: '모', type: 'separated', label: '별거', children: ['본인'] }],
+    bonds: [
+      { from: '본인', to: '부', type: 'close', label: '관계 좋음 · 월 1회 만남' },
+      { from: '본인', to: '모', type: 'support', label: '지지' },
+      { from: '부', to: '모', type: 'conflict', label: '자주 다툼' },
+      { from: '본인', to: '부', type: 'cutoff', label: '연락두절' },
+      { from: '부', to: '본인', type: 'distant', label: '소원' }
+    ]
+  });
+  const dsl = R.buildGenogramDSL(m).dsl;
+  assert.match(dsl, /-close- .*"관계 좋음 · 월 1회 만남"/);
+  assert.match(dsl, /-harmony- .*"지지"/);
+  assert.match(dsl, /-hostile- .*"자주 다툼"/);
+  assert.match(dsl, /-cutoff- .*"연락두절"/);
+  assert.match(dsl, /-distant- .*"소원"/);
+  const raw = R.renderGenogramRaw(m);
+  assert.match(raw.svg, /schematex-genogram-emotional-close/);
+  assert.match(raw.svg, /schematex-genogram-emotional-harmony/);
+  assert.match(raw.svg, /schematex-genogram-emotional-hostile/);
+  assert.match(raw.svg, /schematex-genogram-emotional-cutoff/);
+  assert.match(raw.svg, /schematex-genogram-emotional-distant/);
+  assert.match(raw.svg, /월 1회 만남/);
+});
+
 console.log('\n한눈에 가족도 — renderer.js 테스트');
 console.log(lines.join('\n'));
 console.log('\n결과: ' + passed + '개 통과 / ' + failed + '개 실패 (전체 ' + (passed + failed) + '개)\n');

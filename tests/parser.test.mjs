@@ -654,6 +654,472 @@ test('33 한부모/조손가정 단독 입력은 그대로, "어릴 때 아빠�
   assert.equal(byName(m, '모').cohabit, true);
 });
 
+/* 34. 실기기 문장 (필수) — 이혼 과정·엄마 동거·아빠 월 1회 만남·관계 좋음 */
+test('34 실기기 문장: "이혼 과정으로 엄마와 함께 살고 있으며 아버지와는 한 달에 한 번씩 만나서 관계가 좋음"', () => {
+  const m = P.parse('이혼 과정으로 엄마와 함께 살고 있으며 아버지와는 한 달에 한 번씩 만나서 관계가 좋음', NOW);
+  assert.equal(m.people.length, 3);
+  assert.deepEqual(m.people.map((p) => p.name).sort(), ['모', '부', '본인'].sort());
+  const mo = byName(m, '모');
+  assert.equal(mo.cohabit, true);
+  assert.equal(mo.caregiver, true);
+  assert.match(mo.note, /동거/);
+  const bu = byName(m, '부');
+  assert.equal(bu.cohabit, false);
+  assert.equal(bu.caregiver, false);
+  const self = byName(m, '본인');
+  assert.equal(self.index, true);
+  assert.equal(self.cohabit, true);
+
+  const u = unionBetween(m, '부', '모');
+  assert.ok(u, '부–모 관계선');
+  assert.equal(u.type, 'separated', '이혼 과정은 별거(진행 중)로 구분');
+  assert.equal(u.label, '이혼 진행 중');
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+
+  const b = bondBetween(m, '본인', '부');
+  assert.ok(b, '부–본인 친밀·지지 관계선');
+  assert.equal(b.type, 'close');
+  assert.match(b.label, /관계 좋음/);
+  assert.match(b.label, /월 1회 만남/);
+  assert.equal(bondBetween(m, '부', '모'), null, '부–모 사이에 정서선이 잘못 생기면 안 된다');
+  assert.equal(m.householdName, '본인 · 모 가구');
+});
+
+/* 35. 이혼 진행 중 + 엄마와 살고 아빠와 갈등 */
+test('35 이혼 진행 중: 엄마와 동거·주양육, 아빠와 갈등은 본인–부에 연결', () => {
+  const m = P.parse('부모가 이혼 진행 중이고 본인은 엄마와 살고 아빠와는 갈등이 심함', NOW);
+  assert.equal(m.people.length, 3);
+  const u = unionBetween(m, '부', '모');
+  assert.equal(u.type, 'separated');
+  assert.equal(u.label, '이혼 진행 중');
+  assert.equal(byName(m, '모').cohabit, true);
+  assert.equal(byName(m, '모').caregiver, true);
+  assert.equal(byName(m, '부').cohabit, false);
+  const b = bondBetween(m, '본인', '부');
+  assert.equal(b.type, 'conflict');
+});
+
+/* 36. 이혼 과정/진행/절차 ↔ 확정 이혼 ↔ 별거 구분 */
+test('36 혼인·분리 상태 구분: 이혼 과정·진행·절차는 별거(이혼 진행 중), 확정 이혼·별거와 다르다', () => {
+  ['부모는 이혼 과정에 있다', '부모는 이혼 진행 중이다', '부모는 이혼 절차를 밟고 있다'].forEach((text) => {
+    const m = P.parse(text, NOW);
+    const u = unionBetween(m, '부', '모');
+    assert.equal(u.type, 'separated', text);
+    assert.equal(u.label, '이혼 진행 중', text);
+    assert.deepEqual(childrenNames(m, u), ['본인'], text);
+  });
+  const div = P.parse('부모는 이혼했다', NOW);
+  assert.equal(unionBetween(div, '부', '모').type, 'divorced');
+  assert.equal(unionBetween(div, '부', '모').label, '이혼');
+  const sep = P.parse('부모는 별거 중이다', NOW);
+  assert.equal(unionBetween(sep, '부', '모').type, 'separated');
+  assert.equal(unionBetween(sep, '부', '모').label, '별거');
+});
+
+/* 37. 별거 중 + 아버지와 연락 끊김 */
+test('37 별거 중: 부–모 별거, 아버지는 본인과 단절(연락 끊김)', () => {
+  const m = P.parse('부모가 별거 중이며 아버지와는 연락이 끊겼다', NOW);
+  const u = unionBetween(m, '부', '모');
+  assert.equal(u.type, 'separated');
+  assert.equal(u.label, '별거');
+  const b = bondBetween(m, '본인', '부');
+  assert.ok(b, '본인–부 단절선');
+  assert.equal(b.type, 'cutoff');
+  assert.equal(b.label, '연락 끊김');
+});
+
+/* 38. 사별 — 배우자 사망 표시 + 자녀 */
+test('38 사별: 배우자 사망 표시, 관계는 혼인·사별 라벨, 자녀 연결', () => {
+  const m = P.parse('본인(여, 40)은 남편(45)과 사별하고 아들(12)과 함께 살고 있다.', NOW);
+  const u = unionBetween(m, '본인', '남편');
+  assert.ok(u, '본인–남편 관계선');
+  assert.equal(u.type, 'married');
+  assert.equal(u.label, '사별');
+  assert.deepEqual(childrenNames(m, u), ['아들']);
+  assert.equal(byName(m, '남편').deceased, true);
+  assert.equal(byName(m, '본인').deceased, false);
+  assert.equal(byName(m, '본인').cohabit, true);
+  assert.equal(byName(m, '아들').cohabit, true);
+
+  const m2 = P.parse('본인(여, 35)은 남편과 사별 후 아들(10)과 살고 있다', NOW);
+  assert.equal(unionBetween(m2, '본인', '남편').label, '사별');
+  assert.equal(byName(m2, '남편').deceased, true);
+});
+
+/* 39. 재혼 — 계부·계모 중복 인물 방지 */
+test('39 재혼(계부·계모): 같은 사람을 두 번 만들지 않고 부–새어머니·모–새아버지 재혼선', () => {
+  const m = P.parse('어머니(45)는 새아버지(47)와 재혼했고 본인(여, 15)은 계부와 사이가 좋다.', NOW);
+  assert.equal(m.people.length, 3);
+  assert.deepEqual(m.people.map((p) => p.name).sort(), ['모', '새아버지', '본인'].sort());
+  assert.equal(m.people.filter((p) => p.name === '새아버지').length, 1, '계부=새아버지 한 노드');
+  const u = unionBetween(m, '모', '새아버지');
+  assert.ok(u);
+  assert.equal(u.type, 'married');
+  assert.equal(u.label, '재혼');
+  assert.equal(bondBetween(m, '본인', '새아버지').type, 'close');
+  assert.equal(bondBetween(m, '본인', '새아버지').label, '사이 좋음');
+
+  const m2 = P.parse('아버지(50)는 새어머니(46)와 재혼했고 본인(남, 14)은 계모와 함께 살고 있다.', NOW);
+  assert.equal(m2.people.length, 3);
+  assert.equal(m2.people.filter((p) => p.name === '새어머니').length, 1, '계모=새어머니 한 노드');
+  assert.equal(unionBetween(m2, '부', '새어머니').label, '재혼');
+  assert.equal(byName(m2, '새어머니').cohabit, true);
+  assert.equal(byName(m2, '본인').cohabit, true);
+});
+
+/* 40. 사실혼 */
+test('40 사실혼: 동거 관계선(사실혼 라벨) + 함께 사는 표시 + 자녀', () => {
+  const m = P.parse('본인(여, 34)은 사실혼 관계인 남편(37)과 아들(6)을 함께 키우고 있다.', NOW);
+  const u = unionBetween(m, '본인', '남편');
+  assert.ok(u);
+  assert.equal(u.type, 'cohabiting');
+  assert.equal(u.label, '사실혼');
+  assert.deepEqual(childrenNames(m, u), ['아들']);
+  assert.equal(byName(m, '본인').cohabit, true);
+  assert.equal(byName(m, '남편').cohabit, true);
+  assert.equal(byName(m, '본인').index, true);
+});
+
+/* 41. 미혼모 — 실제 어머니가 있으면 메모로만, 단독이면 임시 부모 노드 */
+test('41 미혼모: 실제 어머니와 함께면 메모만, 단독이면 미혼모 노드가 주양육', () => {
+  const m1 = P.parse('미혼모인 어머니(23)가 본인(여, 2)을 키우고 있다.', NOW);
+  assert.equal(m1.people.length, 2);
+  assert.equal(byName(m1, '미혼모'), undefined);
+  assert.equal(byName(m1, '모').caregiver, true);
+  assert.match(byName(m1, '모').note, /미혼모/);
+  assert.deepEqual(childrenNames(m1, m1.unions.find((u) => u.a === byName(m1, '모').id && u.b === null)), ['본인']);
+
+  const m2 = P.parse('미혼모와 함께 살고 있다', NOW);
+  assert.equal(m2.people.length, 2);
+  assert.equal(byName(m2, '미혼모').caregiver, true);
+  assert.equal(byName(m2, '미혼모').cohabit, true);
+  assert.equal(byName(m2, '본인').index, true);
+  assert.deepEqual(childrenNames(m2, m2.unions.find((u) => u.a === byName(m2, '미혼모').id && u.b === null)), ['본인']);
+  assert.equal(m2.householdName, '본인 · 미혼모 가구');
+});
+
+/* 42. 미혼부 */
+test('42 미혼부: 실제 아버지와 함께면 메모만 남고 중복 노드 없음', () => {
+  const m = P.parse('미혼부 아빠(26)와 함께 살고 있는 본인(남, 4)', NOW);
+  assert.equal(m.people.length, 2);
+  assert.equal(byName(m, '미혼부'), undefined);
+  const bu = byName(m, '부');
+  assert.equal(bu.caregiver, true);
+  assert.equal(bu.cohabit, true);
+  assert.match(bu.note, /미혼부/);
+  assert.equal(byName(m, '본인').index, true);
+});
+
+/* 43. 위탁가정 */
+test('43 위탁가정: 위탁모 주양육·동거 연결, 본인 메모에 위탁가정, 단독 키워드도 본인 생성', () => {
+  const m = P.parse('위탁가정에서 위탁모(58)와 함께 생활하고 있는 본인(남, 11)', NOW);
+  assert.equal(m.people.length, 2);
+  const fm = byName(m, '위탁모');
+  assert.ok(fm);
+  assert.equal(fm.caregiver, true);
+  assert.equal(fm.cohabit, true);
+  assert.match(byName(m, '본인').note, /위탁가정/);
+  assert.equal(byName(m, '본인').index, true);
+  assert.deepEqual(childrenNames(m, m.unions.find((u) => u.a === fm.id && u.b === null)), ['본인']);
+  assert.equal(m.householdName, '본인 · 위탁모 가구');
+
+  const solo = P.parse('위탁가정', NOW);
+  assert.equal(solo.people.length, 1);
+  assert.equal(byName(solo, '본인').index, true);
+  assert.match(byName(solo, '본인').note, /위탁가정/);
+  assert.equal(solo.warnings.length, 0);
+});
+
+/* 44. 공동생활가정·시설 */
+test('44 공동생활가정·시설: 임시 인물 없이 메모로 보존하고 주변 자원은 그대로 연결', () => {
+  const m = P.parse('본인(남, 16)은 공동생활가정에서 지내며 학교 선생님의 도움을 받고 있다.', NOW);
+  assert.equal(m.people.length, 1);
+  assert.match(byName(m, '본인').note, /공동생활가정/);
+  assert.equal(res(m, '학교').tie, 'strong');
+
+  const m2 = P.parse('시설에서 생활하며 학교에 다니는 본인(남, 15)', NOW);
+  assert.equal(m2.people.length, 1);
+  assert.match(byName(m2, '본인').note, /생활시설/);
+  assert.equal(res(m2, '학교').tie, 'moderate');
+});
+
+/* 45. 다문화 */
+test('45 다문화: 가구 유형은 메모로, 엄마와의 관계는 그대로', () => {
+  const m = P.parse('다문화 가정의 자녀로, 어머니(38)는 베트남에서 왔고 본인(남, 9)은 이중언어를 배운다.', NOW);
+  assert.equal(m.people.length, 2);
+  assert.match(byName(m, '본인').note, /다문화/);
+  assert.equal(byName(m, '본인').index, true);
+  assert.ok(m.unions.find((u) => u.a === byName(m, '모').id && u.b === null));
+});
+
+/* 46. 외동 */
+test('46 외동: 형제 노드 없이 본인 메모에 외동, 함께 사는 어머니는 주양육', () => {
+  const m = P.parse('본인(여, 12)은 외동으로, 어머니(41)와 함께 살고 있다.', NOW);
+  assert.equal(m.people.length, 2);
+  assert.deepEqual(m.people.map((p) => p.name).sort(), ['모', '본인'].sort());
+  assert.match(byName(m, '본인').note, /외동/);
+  assert.equal(byName(m, '모').cohabit, true);
+  assert.equal(byName(m, '모').caregiver, true);
+  assert.equal(byName(m, '본인').cohabit, true);
+});
+
+/* 47. 1인 가구 */
+test('47 1인 가구: 혼자 사는 것으로 표시하고 가구명도 1인 가구', () => {
+  const m = P.parse('본인(남, 21)은 1인 가구로 혼자 살고 있으며 아르바이트로 스트레스를 받는다.', NOW);
+  assert.equal(m.people.length, 1);
+  assert.match(byName(m, '본인').note, /1인 가구/);
+  assert.equal(byName(m, '본인').cohabit, false);
+  assert.equal(m.householdName, '본인 · 1인 가구');
+  assert.equal(res(m, '아르바이트').tie, 'stressful');
+});
+
+/* 48. 친밀·지지 표현 변형 */
+test('48 친밀·지지(close): 사이가 좋다·잘 지냄·가까움·자주 통화·의지함·친함을 실제 대상 쌍에', () => {
+  const c1 = P.parse('본인(남, 12)은 아버지와 사이가 좋다.', NOW);
+  assert.equal(bondBetween(c1, '본인', '부').type, 'close');
+  assert.equal(bondBetween(c1, '본인', '부').label, '사이 좋음');
+  const c2 = P.parse('본인(여, 14)은 어머니와 잘 지낸다.', NOW);
+  assert.equal(bondBetween(c2, '본인', '모').type, 'close');
+  assert.equal(bondBetween(c2, '본인', '모').label, '잘 지냄');
+  const c3 = P.parse('본인(남, 15)은 누나와 가까움.', NOW);
+  assert.equal(bondBetween(c3, '본인', '누나').type, 'close');
+  assert.equal(bondBetween(c3, '본인', '누나').label, '가까움');
+  const c4 = P.parse('본인(남, 16)은 아버지와 자주 통화한다.', NOW);
+  assert.equal(bondBetween(c4, '본인', '부').type, 'close');
+  assert.equal(bondBetween(c4, '본인', '부').label, '자주 통화');
+  const c5 = P.parse('본인(여, 17)은 어머니를 의지함.', NOW);
+  assert.equal(bondBetween(c5, '본인', '모').type, 'close');
+  assert.equal(bondBetween(c5, '본인', '모').label, '의지함');
+  const c6 = P.parse('본인(남, 16)은 아버지와 친함이 깊다.', NOW);
+  assert.equal(bondBetween(c6, '본인', '부').type, 'close');
+  assert.equal(bondBetween(c6, '본인', '부').label, '친함');
+});
+
+/* 49. 갈등 표현 변형 */
+test('49 갈등(conflict): 사이가 안 좋음·불화·험악·자주 싸움', () => {
+  const d1 = P.parse('본인(남, 13)은 아버지와 사이가 안 좋고 자주 다툰다.', NOW);
+  assert.equal(bondBetween(d1, '본인', '부').type, 'conflict');
+  assert.equal(bondBetween(d1, '본인', '부').label, '사이 안 좋음');
+  const d2 = P.parse('본인(남, 13)은 어머니와 불화가 있다.', NOW);
+  assert.equal(bondBetween(d2, '본인', '모').type, 'conflict');
+  assert.equal(bondBetween(d2, '본인', '모').label, '불화');
+  const d3 = P.parse('본인(남, 13)은 형과의 관계가 험악하다.', NOW);
+  assert.equal(bondBetween(d3, '본인', '형').type, 'conflict');
+  assert.equal(bondBetween(d3, '본인', '형').label, '험악');
+  const d4 = P.parse('본인(남, 14)은 어머니와 자주 싸운다.', NOW);
+  assert.equal(bondBetween(d4, '본인', '모').type, 'conflict');
+  assert.equal(bondBetween(d4, '본인', '모').label, '싸움');
+});
+
+/* 50. 단절 표현 변형 */
+test('50 단절(cutoff): 연락 끊김·왕래 없음·연 끊음·절연·연락두절', () => {
+  const e1 = P.parse('본인(남, 15)은 아버지와 연락이 끊긴 지 3년이 된다.', NOW);
+  assert.equal(bondBetween(e1, '본인', '부').type, 'cutoff');
+  assert.equal(bondBetween(e1, '본인', '부').label, '연락 끊김');
+  const e2 = P.parse('본인(남, 15)은 어머니와 왕래가 없다.', NOW);
+  assert.equal(bondBetween(e2, '본인', '모').type, 'cutoff');
+  assert.equal(bondBetween(e2, '본인', '모').label, '왕래 없음');
+  const e3 = P.parse('본인(남, 15)은 누나와 연을 끊었다.', NOW);
+  assert.equal(bondBetween(e3, '본인', '누나').type, 'cutoff');
+  assert.equal(bondBetween(e3, '본인', '누나').label, '연 끊음');
+  const e4 = P.parse('본인(남, 15)은 형과 절연 상태이다.', NOW);
+  assert.equal(bondBetween(e4, '본인', '형').type, 'cutoff');
+  assert.equal(bondBetween(e4, '본인', '형').label, '절연');
+  const e5 = P.parse('아버지(50)는 연락 두절 상태이고 본인(남, 15)은 어머니와 산다.', NOW);
+  assert.equal(bondBetween(e5, '본인', '부').type, 'cutoff');
+  assert.equal(bondBetween(e5, '본인', '부').label, '연락두절');
+});
+
+/* 51. 만남·연락 빈도 메모 */
+test('51 빈도 메모: 주 2회 통화·일주일에 한 번·명절에만·가끔 연락을 관계 라벨이나 인물 메모에 보존', () => {
+  const f1 = P.parse('본인(남, 14)은 아버지와 주 2회 통화하며 사이가 좋다.', NOW);
+  const b1 = bondBetween(f1, '본인', '부');
+  assert.equal(b1.type, 'close');
+  assert.match(b1.label, /사이 좋음/);
+  assert.match(b1.label, /주 2회 통화/);
+
+  const f2 = P.parse('본인(남, 14)과 어머니는 일주일에 한 번 만난다.', NOW);
+  assert.equal(bondBetween(f2, '본인', '모'), null);
+  assert.match(byName(f2, '모').note, /주 1회 만남/);
+
+  const f3 = P.parse('본인(남, 22)은 형과 명절에만 만난다.', NOW);
+  assert.match(byName(f3, '형').note, /명절에만/);
+
+  const f4 = P.parse('본인(여, 18)은 어머니와 가끔 연락하고 지낸다.', NOW);
+  assert.match(byName(f4, '모').note, /가끔 연락/);
+});
+
+/* 52. 시점 메모 */
+test('52 시점 메모: 초등학생·중학생 때, 2020년, 어릴 때, 재작년·작년을 관계 라벨·메모에 보존', () => {
+  const t1 = P.parse('본인(남, 15)은 초등학생 때 가출한 경험이 있다.', NOW);
+  assert.match(byName(t1, '본인').note, /초등학생 때 가출/);
+  const t1b = P.parse('본인(남, 17)은 중학생 때 가출한 적이 있다.', NOW);
+  assert.match(byName(t1b, '본인').note, /중학생 때 가출/);
+
+  const t2 = P.parse('부(50)와 모(48)는 2020년에 이혼했다.', NOW);
+  assert.equal(unionBetween(t2, '부', '모').label, '이혼 2020');
+
+  const t3 = P.parse('본인(여, 12)은 어릴 때 부모가 이혼했고 재작년에 아버지가 돌아가셨다.', NOW);
+  assert.equal(unionBetween(t3, '부', '모').label, '어릴 때 이혼');
+  assert.equal(byName(t3, '부').deceased, true);
+  assert.match(byName(t3, '부').note, /2024년 별세/);
+
+  const t4 = P.parse('형(20)은 작년에 입원한 적이 있다.', NOW);
+  assert.match(byName(t4, '형').note, /2025년 입원/);
+
+  const t5 = P.parse('부모는 재작년에 별거를 시작했다', NOW);
+  assert.equal(unionBetween(t5, '부', '모').type, 'separated');
+  assert.equal(unionBetween(t5, '부', '모').label, '별거 2024');
+});
+
+/* 53. 형제·자매 — 한 명씩·복수 언급·수량 */
+test('53 형제·자매: 형·누나·남동생·여동생 한 명씩, 오빠·언니 복수 수량은 추가 노드로', () => {
+  const s1 = P.parse('부(50)와 모(48)의 자녀인 본인(남, 14)은 위로 형 한 명, 누나 한 명, 아래로 남동생 한 명, 여동생 한 명이 있다.', NOW);
+  assert.deepEqual(s1.people.map((p) => p.name).sort(), ['누나', '남동생', '모', '부', '본인', '여동생', '형'].sort());
+  const u1 = unionBetween(s1, '부', '모');
+  assert.deepEqual(childrenNames(s1, u1).sort(), ['누나', '남동생', '본인', '여동생', '형'].sort());
+  assert.equal(byName(s1, '누나').sex, 'female');
+  assert.equal(byName(s1, '형').sex, 'male');
+
+  const s2 = P.parse('부(50)와 모(48)의 막내인 본인(여, 11)은 위로 오빠 두 명, 언니 한 명이 있다.', NOW);
+  assert.equal(s2.people.length, 6);
+  const extra = byName(s2, '오빠 2');
+  assert.ok(extra, '오빠 두 명 → 추가 노드');
+  assert.equal(extra.sex, 'male');
+  const u2 = unionBetween(s2, '부', '모');
+  assert.equal(childrenNames(s2, u2).length, 4);
+  assert.deepEqual(childrenNames(s2, u2).sort(), ['본인', '언니', '오빠', '오빠 2'].sort());
+});
+
+/* 54. 거주 상태 */
+test('54 거주 상태: 함께 살고·같이 지냄·따로 삶·비동거·주양육', () => {
+  const g1 = P.parse('어머니(44)와 함께 살고 아버지는 따로 산다.', NOW);
+  assert.equal(byName(g1, '모').cohabit, true);
+  assert.equal(byName(g1, '모').caregiver, true);
+  assert.equal(byName(g1, '부').cohabit, false);
+  assert.match(byName(g1, '부').note, /따로 삶/);
+
+  const g2 = P.parse('본인(남, 15)은 아버지는 따로 살고 어머니와 같이 지낸다.', NOW);
+  assert.equal(byName(g2, '부').cohabit, false);
+  assert.match(byName(g2, '부').note, /따로 삶/);
+  assert.equal(byName(g2, '모').cohabit, true);
+  assert.equal(byName(g2, '본인').cohabit, true);
+  assert.equal(byName(g2, '모').caregiver, true);
+
+  const g3 = P.parse('조부(75)와 조모(73)는 본인(남, 10)과 함께 살고 있다.', NOW);
+  assert.equal(byName(g3, '조부').cohabit, true);
+  assert.equal(byName(g3, '조모').cohabit, true);
+  assert.equal(byName(g3, '본인').cohabit, true);
+  assert.equal(g3.householdName, '본인 · 조부 · 조모 가구');
+
+  const g4 = P.parse('아버지(45)는 비동거 상태이고 어머니(43)가 본인(남, 13)을 주양육하고 있다.', NOW);
+  assert.equal(byName(g4, '부').cohabit, false);
+  assert.match(byName(g4, '부').note, /비동거/);
+  assert.doesNotMatch(byName(g4, '부').note, /^동거/);
+  assert.equal(byName(g4, '모').caregiver, true);
+  assert.equal(g4.householdName, '본인 · 모 가구');
+});
+
+/* 55. 생존 상태 */
+test('55 생존 상태: 돌아가심·별세·작고·사망 → 사망 표시, 고인은 양육·동거에서 제외', () => {
+  const h1 = P.parse('아버지(55)는 5년 전에 돌아가셨고, 어머니(52)가 본인(남, 15)과 남동생(12)을 키우고 있다.', NOW);
+  assert.equal(byName(h1, '부').deceased, true);
+  assert.equal(byName(h1, '부').caregiver, false);
+  assert.equal(byName(h1, '모').caregiver, true);
+  assert.deepEqual(childrenNames(h1, unionBetween(h1, '부', '모')).sort(), ['남동생', '본인'].sort());
+
+  const h2 = P.parse('조부(80)는 별세하셨다', NOW);
+  assert.equal(byName(h2, '조부').deceased, true);
+  const h3 = P.parse('조모(78)는 작고하셨다', NOW);
+  assert.equal(byName(h3, '조모').deceased, true);
+});
+
+/* 56. 생태도 자원 확장 + 방향 */
+test('56 생태도 자원 확장: 담임선생님·드림스타트·복지관·정신건강의학과·보호관찰소·법원·경찰·교회·주민센터·친척', () => {
+  const m = P.parse('본인(남, 14)은 학교 선생님과 담임선생님의 도움을 받는다. 지역아동센터와 드림스타트와 복지관을 이용하고 있다. 정신건강의학과 병원에 다니고 있으며, 보호관찰소와 법원과 경찰이 부담이 된다. 교회와 주민센터와 친척의 지지가 있다.', NOW);
+  assert.equal(m.resources.length, 13);
+  assert.equal(res(m, '학교').tie, 'strong');
+  assert.equal(res(m, '담임선생님').category, 'education');
+  assert.equal(res(m, '담임선생님').tie, 'strong');
+  assert.equal(res(m, '지역아동센터').tie, 'moderate');
+  assert.equal(res(m, '드림스타트').category, 'community');
+  assert.equal(res(m, '드림스타트').tie, 'moderate');
+  assert.equal(res(m, '복지관').tie, 'moderate');
+  assert.equal(res(m, '정신건강의학과').category, 'mental-health');
+  assert.equal(res(m, '정신건강의학과').tie, 'moderate');
+  assert.equal(res(m, '병원').category, 'health');
+  assert.equal(res(m, '보호관찰소').category, 'legal');
+  assert.equal(res(m, '보호관찰소').tie, 'stressful');
+  assert.equal(res(m, '법원').tie, 'stressful');
+  assert.equal(res(m, '경찰').tie, 'stressful');
+  assert.equal(res(m, '교회').tie, 'strong');
+  assert.equal(res(m, '주민센터').category, 'government');
+  assert.equal(res(m, '주민센터').tie, 'strong');
+  assert.equal(res(m, '친척').tie, 'strong');
+});
+
+/* 57. 담임선생님·상담센터·지자체(시청) */
+test('57 상담센터·지자체(시청) 자원: 상담센터는 정신건강, 시청은 지자체(행정)로 분류', () => {
+  const m = P.parse('본인(여, 12)은 담임선생님과 상담센터 선생님의 도움을 받고, 시청과 주민센터의 지원을 받는다.', NOW);
+  assert.equal(res(m, '담임선생님').tie, 'strong');
+  assert.equal(res(m, '상담센터').category, 'mental-health');
+  assert.equal(res(m, '상담센터').tie, 'strong');
+  assert.equal(res(m, '지자체').category, 'government');
+  assert.equal(res(m, '지자체').tie, 'strong');
+  assert.equal(res(m, '주민센터').tie, 'strong');
+});
+
+/* 58. 조손가정 + 친·외 구체적 조부모 */
+test('58 조손가정: 친할머니·외할머니를 구분해 임시 조모 없이 주양육·동거로', () => {
+  const j1 = P.parse('조손가정으로 친할머니(72)와 함께 살고 있는 본인(남, 11)', NOW);
+  assert.equal(j1.people.length, 2);
+  assert.ok(byName(j1, '조모'));
+  assert.equal(byName(j1, '외조모'), undefined);
+  assert.equal(byName(j1, '조모').caregiver, true);
+  assert.equal(byName(j1, '조모').cohabit, true);
+  assert.match(byName(j1, '조모').note, /조손가정/);
+  assert.equal(j1.householdName, '본인 · 조모 가구');
+
+  const j2 = P.parse('조손가정 외할머니(70)와 단둘이 살며 외할아버지는 돌아가심', NOW);
+  assert.equal(j2.people.length, 3);
+  assert.ok(byName(j2, '외조모'));
+  assert.equal(byName(j2, '조모'), undefined);
+  assert.equal(byName(j2, '외조모').caregiver, true);
+  assert.equal(byName(j2, '외조모').cohabit, true);
+  assert.equal(byName(j2, '외조부').deceased, true);
+  assert.equal(byName(j2, '외조부').caregiver, false);
+  assert.equal(j2.householdName, '본인 · 외조모 가구');
+});
+
+/* 59. 한부모 가정 + 실제 부모 — 임시 노드 억제 유지 */
+test('59 한부모 가정: 실제 부모와 함께면 임시 한부모 노드 없이 동거 부모를 주양육으로', () => {
+  const m = P.parse('한부모 가정으로 어머니(40)와 생활하며 아버지는 따로 산다', NOW);
+  assert.equal(m.people.length, 3);
+  assert.equal(byName(m, '한부모'), undefined);
+  assert.equal(byName(m, '모').caregiver, true);
+  assert.equal(byName(m, '모').cohabit, true);
+  assert.equal(byName(m, '부').cohabit, false);
+  assert.match(byName(m, '부').note, /따로 삶/);
+  assert.equal(m.householdName, '본인 · 모 가구');
+});
+
+/* 60. 여러 범주가 한 문장에 섞인 현장 기록 */
+test('60 복합 현장 기록: 재혼·사실혼·단절·친밀·빈도·자원이 한 문단에서 함께 동작', () => {
+  const m = P.parse('본인(여, 16)은 어머니(44)와 함께 살고 있으며 아버지는 연락이 끊겼다. 아버지는 형(19)과 한 달에 한 번씩 만나서 사이가 좋다. 어머니는 지역아동센터에서 도움을 받고 있고, 본인은 학교와 교회를 다닌다.', NOW);
+  assert.equal(byName(m, '본인').index, true);
+  assert.equal(byName(m, '모').cohabit, true);
+  assert.equal(byName(m, '모').caregiver, true);
+  assert.equal(bondBetween(m, '본인', '부').type, 'cutoff');
+  const bf = bondBetween(m, '형', '부');
+  assert.ok(bf, '형–부 친밀 관계');
+  assert.equal(bf.type, 'close');
+  assert.match(bf.label, /사이 좋음/);
+  assert.match(bf.label, /월 1회 만남/);
+  assert.equal(res(m, '지역아동센터').tie, 'strong');
+  assert.equal(res(m, '학교').category, 'education');
+  assert.equal(res(m, '교회').category, 'religion');
+});
+
 console.log('\n말로 그리는 가계도 · 생태도 — parser.js 테스트');
 console.log(results.join('\n'));
 console.log('\n결과: ' + passed + '개 통과 / ' + failed + '개 실패 (전체 ' + (passed + failed) + '개)\n');

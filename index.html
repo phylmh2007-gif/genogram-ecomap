@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.1.1">
+<link rel="stylesheet" href="styles.css?v=1.2.0">
 </head>
 <body>
 
@@ -112,6 +112,8 @@
         </div>
       </section>
 
+      <p class="mode-hint" id="modeHint">짧은 핵심 문장으로 뼈대를 먼저 잡는 용도예요. 빠진 선은 그림이나 칩을 눌러 바로 고칠 수 있어요.</p>
+
       <p class="mic-hint" id="micHint">크롬·삼성 인터넷에서 무료로 바로 받아쓰기가 돼요. 실명·전화번호·주소는 적지 마세요.</p>
 
       <section class="parsed-box" aria-label="인식 결과">
@@ -124,8 +126,8 @@
 
       <div class="bridge-box">
         <div class="bridge-text">
-          <b>긴 상담 기록을 그대로 넣고 싶나요?</b>
-          <span>실명만 빼고 무료 ChatGPT·Gemini용 프롬프트를 복사해 붙여넣으세요. API 키 없이 무료!</span>
+          <b>AI 결과 붙여넣기</b>
+          <span>긴 사연·복잡한 상담 기록은 AI 결과 붙여넣기가 훨씬 정확해요 (무료 ChatGPT·Gemini용 프롬프트 복사).</span>
         </div>
         <button class="bridge-btn" id="btnPrompt" type="button">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>프롬프트 복사
@@ -263,7 +265,7 @@
         </div>
         <div class="step-num">01 입력</div>
         <div class="step-t">말하듯 한 문단만 적거나 말하세요</div>
-        <div class="step-d">실명 대신 부·모·본인처럼 가명과 관계만 적어도 즉시 1차 배치돼요. 예: “2019년 이혼, 조모가 본인을 돌봄”.</div>
+        <div class="step-d">실명 대신 부·모·본인처럼 가명과 관계만 적은 짧은 문장으로 뼈대를 먼저 잡아요. 빠진 선은 칩이나 그림을 눌러 고치고, 긴 사연은 AI 결과 붙여넣기가 정확해요.</div>
       </article>
 
       <article class="step-box" data-step="1">
@@ -313,9 +315,9 @@
 
 <script src="vendor/schematex.genogram.min.js"></script>
 <script src="vendor/schematex.ecomap.min.js"></script>
-<script src="parser.js?v=1.1.1"></script>
-<script src="speech.js?v=1.1.1"></script>
-<script src="renderer.js?v=1.1.1"></script>
-<script src="app.js?v=1.1.1"></script>
+<script src="parser.js?v=1.2.0"></script>
+<script src="speech.js?v=1.2.0"></script>
+<script src="renderer.js?v=1.2.0"></script>
+<script src="app.js?v=1.2.0"></script>
 </body>
 </html>

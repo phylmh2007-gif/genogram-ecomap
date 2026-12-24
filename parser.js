@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '1.1.1';
+  var VERSION = '1.2.0';
 
   /* ------------------------------------------------------------------ *
    *  역할 사전
@@ -40,13 +40,19 @@
     '손자': { label: '손자', sex: 'male' },
     '손녀': { label: '손녀', sex: 'female' },
     '며느리': { label: '며느리', sex: 'female' },
-    '사위': { label: '사위', sex: 'male' }
+    '사위': { label: '사위', sex: 'male' },
+    '미혼모': { label: '미혼모', sex: 'female' },
+    '미혼부': { label: '미혼부', sex: 'male' },
+    '위탁모': { label: '위탁모', sex: 'female' },
+    '위탁부': { label: '위탁부', sex: 'male' }
   };
 
   // 긴 별칭이 앞에 와야 한다 (정규식 좌측 우선 매치)
   var ROLE_ALIASES = [
     ['외할아버지', '외조부'], ['외할머니', '외조모'],
     ['친할아버지', '조부'], ['친할머니', '조모'], ['할아버지', '조부'], ['할머니', '조모'],
+    ['위탁어머니', '위탁모'], ['위탁모', '위탁모'], ['위탁아버지', '위탁부'], ['위탁부', '위탁부'],
+    ['미혼모', '미혼모'], ['미혼부', '미혼부'],
     ['새어머니', '새어머니'], ['새엄마', '새어머니'], ['의붓어머니', '새어머니'], ['계모', '새어머니'],
     ['새아버지', '새아버지'], ['새아빠', '새아버지'], ['의붓아버지', '새아버지'], ['계부', '새아버지'],
     ['아버지', '부'], ['아버님', '부'], ['아빠', '부'], ['부친', '부'], ['친부', '부'],
@@ -65,7 +71,7 @@
     ['부', '부'], ['모', '모']
   ].filter(function (pair) { return pair[1] !== '올케_unused'; });
 
-  var PARTICLE_RE = /^(?:께서는|께서|에서는|에게는|에게|한테는|한테|이랑|랑|하고|부터|까지|보다|처럼|같이|와의|과의|은|는|이|가|을|를|의|와|과|도|만|에|엔|로|으로|야|아)/;
+  var PARTICLE_RE = /^(?:께서는|께서|에서는|에게는|에게|한테는|한테|이랑|랑|하고|부터|까지|보다|처럼|같이|와의|과의|이라는|이라|이며|이고|이면|이지만|인|은|는|이|가|을|를|의|와|과|도|만|에|엔|로|으로|야|아)/;
 
   function isHangulSyllable(ch) {
     if (!ch) return false;
@@ -102,20 +108,36 @@
     { key: '아동보호전문기관', name: '아동보호전문기관', category: 'community' },
     { key: '정신건강복지센터', name: '정신건강복지센터', category: 'mental-health' },
     { key: '정신건강의학과', name: '정신건강의학과', category: 'mental-health' },
+    { key: '청소년상담복지센터', name: '청소년 상담센터', category: 'mental-health' },
+    { key: '청소년상담센터', name: '청소년 상담센터', category: 'mental-health' },
+    { key: '심리상담센터', name: '상담센터', category: 'mental-health' },
+    { key: '상담센터', name: '상담센터', category: 'mental-health' },
+    { key: '드림스타트', name: '드림스타트', category: 'community' },
     { key: '종합사회복지관', name: '종합사회복지관', category: 'community' },
     { key: '사회복지관', name: '복지관', category: 'community' },
+    { key: '복지관', name: '복지관', category: 'community' },
     { key: '지역아동센터', name: '지역아동센터', category: 'community' },
     { key: '학교상담실', name: '학교 상담실', category: 'education' },
     { key: '학교 상담실', name: '학교 상담실', category: 'education' },
     { key: '위클래스', name: '학교 상담실', category: 'education' },
     { key: 'Wee클래스', name: '학교 상담실', category: 'education' },
+    { key: '담임선생님', name: '담임선생님', category: 'education' },
+    { key: '담임 선생님', name: '담임선생님', category: 'education' },
+    { key: '담임쌤', name: '담임선생님', category: 'education' },
+    { key: '담임', name: '담임선생님', category: 'education' },
     { key: '상담실', name: '상담실', category: 'education' },
     { key: '방과후', name: '방과후 프로그램', category: 'education' },
     { key: '아르바이트', name: '아르바이트', category: 'work' },
     { key: '알바', name: '아르바이트', category: 'work' },
     { key: '주민센터', name: '주민센터', category: 'government' },
     { key: '행정복지센터', name: '행정복지센터', category: 'government' },
+    { key: '지자체', name: '지자체', category: 'government' },
+    { key: '시청', name: '지자체', category: 'government' },
+    { key: '군청', name: '지자체', category: 'government' },
+    { key: '구청', name: '지자체', category: 'government' },
+    { key: '도청', name: '지자체', category: 'government' },
     { key: '보건소', name: '보건소', category: 'health' },
+    { key: '보호관찰소', name: '보호관찰소', category: 'legal' },
     { key: '파출소', name: '파출소', category: 'legal' },
     { key: '경찰서', name: '경찰서', category: 'legal' },
     { key: '경찰', name: '경찰', category: 'legal' },
@@ -129,6 +151,7 @@
     { key: '친구', name: '또래 친구', category: 'friends' },
     { key: '또래', name: '또래 친구', category: 'friends' },
     { key: '이웃', name: '이웃', category: 'friends' },
+    { key: '친척', name: '친척', category: 'other' },
     { key: '직장', name: '직장', category: 'work' },
     { key: '회사', name: '직장', category: 'work' }
   ];
@@ -336,14 +359,22 @@
   /* ------------------------------------------------------------------ *
    *  자연어 파싱
    * ------------------------------------------------------------------ */
-  var COUPLE_KEYWORD_RE = /(이혼|별거|재혼|결혼|혼인|동거|사별)/g;
+  // '이혼 과정/진행/절차/중'을 일반 '이혼'보다 먼저 잡아 별거(진행 중)로 구분한다.
+  var COUPLE_KEYWORD_RE = /(이혼\s*(?:과정|진행\s*중?|진행|절차|중)|이혼|별거|재혼|결혼|혼인|동거|사별|사실혼)/g;
+
+  function isDivorceInProgressKw(kw) {
+    return /^이혼\s*(?:과정|진행|절차|중)/.test(kw);
+  }
 
   function keywordToUnionType(kw) {
-    if (/이혼/.test(kw)) return 'divorced';
-    if (/별거/.test(kw)) return 'separated';
-    if (/재혼|결혼|혼인/.test(kw)) return 'married';
-    if (/동거/.test(kw)) return 'cohabiting';
-    if (/사별/.test(kw)) return 'married';
+    if (isDivorceInProgressKw(kw)) return 'separated';
+    if (/^이혼/.test(kw)) return 'divorced';
+    if (/^별거/.test(kw)) return 'separated';
+    if (/^재혼/.test(kw)) return 'married';
+    if (/^사실혼/.test(kw)) return 'cohabiting';
+    if (/^동거/.test(kw)) return 'cohabiting';
+    if (/^사별/.test(kw)) return 'married';
+    if (/결혼|혼인/.test(kw)) return 'married';
     return null;
   }
 
@@ -378,6 +409,29 @@
   function isObjectParticle(p) { return p === '을' || p === '를'; }
   function isSubjectParticle(p) { return p === '이' || p === '가' || p === '께서' || p === '께서는'; }
   function isTopicParticle(p) { return p === '은' || p === '는' || p === '도'; }
+  function stripParens(s) { return String(s || '').replace(/[\(（][^\)）]*[\)）]/g, ''); }
+  // 두 언급 사이에 조사·구두점만 있는지 (예: '와 ', '· ', ', ')
+  function gapConnector(gap) {
+    var g = stripParens(gap).trim();
+    if (!g) return '';
+    var m = g.match(/^(?:과|와|랑|이랑|하고|[·,/])$/);
+    return m ? m[0] : '';
+  }
+  function gapHasWordConnector(gap) {
+    var g = stripParens(gap).trim();
+    return /^(?:과|와|랑|이랑|하고)$/.test(g);
+  }
+  // 두 위치 사이에 다른 절을 끝내는 연결 어미가 있으면 다른 절로 본다 (예: '별거 중이며', '돌아가셨고')
+  function gapClauseBreak(textStr, fromEnd, toStart) {
+    var g = stripParens(textStr.slice(fromEnd, toStart)).trim();
+    var toks = g.split(/\s+/).filter(Boolean);
+    for (var i = 1; i < toks.length; i++) {
+      var tk = toks[i];
+      if (/(?:며|지만|는데|면서|어서|아서|이고|했고|었고|였고)$/.test(tk)) return true;
+      if (/[^하]고$/.test(tk)) return true;
+    }
+    return false;
+  }
 
   function parseNatural(text, nowYear) {
     var model = emptyModel();
@@ -390,9 +444,12 @@
     var hasSingleParentWord = rawMentions.some(function (mt) { return mt.key === '한부모'; });
     var hasRealParentMention = rawMentions.some(function (mt) { return mt.key === '부' || mt.key === '모'; });
     var suppressSingleParentNode = hasSingleParentWord && hasRealParentMention;
-    var mentions = suppressSingleParentNode
-      ? rawMentions.filter(function (mt) { return mt.key !== '한부모'; })
-      : rawMentions;
+    // 미혼모/미혼부도 실제 부모(모·부)가 함께 언급되면 임시 노드를 만들지 않고 그 부모의 메모로만 남긴다.
+    var suppressKeys = {};
+    if (suppressSingleParentNode) suppressKeys['한부모'] = true;
+    if (rawMentions.some(function (mt) { return mt.key === '미혼모'; }) && rawMentions.some(function (mt) { return mt.key === '모'; })) suppressKeys['미혼모'] = true;
+    if (rawMentions.some(function (mt) { return mt.key === '미혼부'; }) && rawMentions.some(function (mt) { return mt.key === '부'; })) suppressKeys['미혼부'] = true;
+    var mentions = rawMentions.filter(function (mt) { return !suppressKeys[mt.key]; });
     var peopleByKey = {};
     var people = [];
     var expandedRead = {};
@@ -459,6 +516,33 @@
       peopleByKey['한부모'].caregiver = true;
       peopleByKey['한부모'].cohabit = true;
     }
+    ['미혼모', '미혼부', '위탁모', '위탁부'].forEach(function (k) {
+      if (peopleByKey[k]) {
+        peopleByKey[k].caregiver = true;
+        peopleByKey[k].cohabit = true;
+      }
+    });
+
+    function addNote(p, noteText) {
+      if (!p || !noteText) return;
+      if (!p.note) p.note = noteText;
+      else if (p.note.indexOf(noteText) === -1) p.note = p.note + ' · ' + noteText;
+    }
+    if (suppressKeys['미혼모'] && peopleByKey['모']) addNote(peopleByKey['모'], '미혼모');
+    if (suppressKeys['미혼부'] && peopleByKey['부']) addNote(peopleByKey['부'], '미혼부');
+
+    // 가구 유형 키워드 (임시 인물을 만들지 않고 중심 인물의 메모로 보존)
+    var HOUSEHOLD_RE = {
+      foster: /위탁\s*(?:가정|세대|가구|양육|중)/,
+      groupHome: /공동생활가정|그룹홈|생활공동체/,
+      facility: /(?:양육시설|보호시설|생활시설)|시설(?:에서|에)\s*(?:생활|지냄|지내|입소|거주)/,
+      multicultural: /다문화/,
+      onlyChild: /외동/,
+      singleHousehold: /1인\s*가구|일인\s*가구|혼자\s*(?:살|삼|지냄|지내|생활|거주|산다|사는)/
+    };
+    function hasHouseholdKeyword(t) {
+      return Object.keys(HOUSEHOLD_RE).some(function (k) { return HOUSEHOLD_RE[k].test(t); });
+    }
 
     // 중심 인물(본인)이 빠진 짧은 문장: 부모·조부모·형제만 언급됐으면 '본인'을 자동 생성한다.
     // (아들·딸·손자·손녀가 직접 언급된 경우는 그 아이를 중심 인물로 두므로 만들지 않는다)
@@ -469,6 +553,46 @@
         selfPerson.index = true;
       }
     }
+    // 가구 유형만 적힌 문장(예: "1인 가구", "위탁가정")도 본인을 중심으로 기본 구조를 만든다
+    if (!people.length && hasHouseholdKeyword(text)) {
+      var soloSelf = ensurePerson('본인');
+      soloSelf.index = true;
+    }
+    if (peopleByKey['본인']) {
+      var selfForNote = peopleByKey['본인'];
+      if (HOUSEHOLD_RE.foster.test(text)) addNote(selfForNote, '위탁가정');
+      if (HOUSEHOLD_RE.groupHome.test(text)) addNote(selfForNote, '공동생활가정');
+      if (HOUSEHOLD_RE.facility.test(text)) addNote(selfForNote, '생활시설');
+      if (HOUSEHOLD_RE.multicultural.test(text)) addNote(selfForNote, '다문화 가정');
+      if (HOUSEHOLD_RE.onlyChild.test(text)) addNote(selfForNote, '외동');
+      if (HOUSEHOLD_RE.singleHousehold.test(text)) addNote(selfForNote, '1인 가구');
+    }
+
+    // 복수 형제자매 수량: "형 두 명", "여동생 둘" → 추가 노드 생성 (같은 역할 1명은 중복 생성하지 않음)
+    var extraSiblings = [];
+    (function () {
+      var KOR_NUM = { '한': 1, '두': 2, '세': 3, '네': 4, '다섯': 5, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '둘': 2, '셋': 3, '넷': 4 };
+      var cntRe = /(형|오빠|누나|언니|남동생|여동생|동생)\s*(?:이|가|은|는)?\s*(한|두|세|네|다섯|1|2|3|4|5)\s*(?:명|사람)|(형|오빠|누나|언니|남동생|여동생|동생)\s*(?:이|가|은|는)?\s*(둘|셋|넷)(?![가-힣])/g;
+      var cm2;
+      while ((cm2 = cntRe.exec(text))) {
+        var alias = cm2[1] || cm2[3];
+        var nWord = cm2[2] || cm2[4];
+        var key = alias;
+        var base = peopleByKey[key];
+        var n = KOR_NUM[nWord] || 1;
+        if (!base || n < 2) continue;
+        for (var ei = 2; ei <= n; ei++) {
+          var info = ROLE_INFO[key] || { label: alias, sex: 'unknown' };
+          var ex = {
+            id: 'p' + (people.length + 1), name: info.label + ' ' + ei, role: info.label, sex: info.sex,
+            age: null, deceased: false, caregiver: false, index: false, cohabit: false, note: '',
+            _key: key, _mentions: [], _extraOf: key
+          };
+          people.push(ex);
+          extraSiblings.push(ex);
+        }
+      }
+    })();
 
     if (!people.length) {
       // 가족 언급이 없어도 자원만 있을 수 있다 → 아래 자원 추출로 넘어간다
@@ -486,9 +610,7 @@
     var sentences = splitSentences(text);
     var sentenceMeta = sentences.map(function (s) {
       var sMentions = findRoleMentions(s.text);
-      if (suppressSingleParentNode) {
-        sMentions = sMentions.filter(function (mt) { return mt.key !== '한부모'; });
-      }
+      sMentions = sMentions.filter(function (mt) { return !suppressKeys[mt.key]; });
       // 같은 사람의 중복 언급(부모 확장 포함)을 하나로
       var uniq = [];
       sMentions.forEach(function (mt) {
@@ -587,25 +709,61 @@
       return [personA, personB];
     }
 
-    function findYearBefore(sentenceText, pos) {
-      var slice = sentenceText.slice(Math.max(0, pos - 18), pos);
-      var m = slice.match(/((?:19|20)\d{2})\s*(?:년|년도)?\s*$/);
-      if (m) return m[1];
-      var m2 = slice.match(/((?:19|20)\d{2})\s*년/);
-      return m2 ? m2[1] : '';
+    function lastYearMatch(sentenceText, pos, yNow) {
+      var cr = clauseRange(sentenceText, pos);
+      var slice = sentenceText.slice(cr[0], pos);
+      var re = /((?:19|20)\d{2})\s*(?:년(?:도)?)?|(재작년|작년)\s*(?:에|년)?/g;
+      var m, last = null;
+      while ((m = re.exec(slice))) {
+        if (m[1]) {
+          var after = slice.slice(m.index + m[0].length);
+          if (/^\s*(?:생|출생)/.test(after)) continue; // '1974년생'은 생년이지 사건 연도가 아니다
+        }
+        last = m;
+      }
+      if (!last) return null;
+      var baseY = (typeof yNow === 'number') ? yNow : (new Date().getFullYear());
+      var yr = last[1] ? last[1] : String(baseY - (last[2] === '재작년' ? 2 : 1));
+      return { year: yr, index: last.index };
+    }
+    function findYearBefore(sentenceText, pos, yNow) {
+      var y = lastYearMatch(sentenceText, pos, yNow);
+      return y ? y.year : '';
     }
 
-    // '5세 때 부친과 이혼', '어릴 때 아빠와 이혼'처럼 이혼 시점 표현을 관계 메모로 남긴다.
-    function findAgeCueBefore(sentenceText, pos) {
+    // '5세 때 부친과 이혼', '어릴 때 아빠와 이혼', '초등학생 때 부모 이혼'처럼 이혼 시점 표현을 관계 메모로 남긴다.
+    function lastAgeCue(sentenceText, pos) {
       var cr = clauseRange(sentenceText, pos);
-      var slice = sentenceText.slice(Math.max(cr[0], pos - 28), pos);
-      var cueRe = /(\d{1,3})\s*(?:세|살)\s*(?:때|무렵|즈음)|(?:어릴|어렸을)\s*때|어린\s*시절/g;
+      var slice = sentenceText.slice(cr[0], pos);
+      var cueRe = /(\d{1,3})\s*(?:세|살)\s*(?:때|무렵|즈음)|(?:어릴|어렸을)\s*때|어린\s*시절|어릴\s*적|(?:초등학교|초등학생)\s*때|(?:중학교|중학생)\s*때|(?:고등학교|고등학생)\s*때/g;
       var m, last = null;
       while ((m = cueRe.exec(slice))) last = m;
-      if (!last) return '';
-      if (last[1]) return last[1] + '세 때';
-      if (/시절/.test(last[0])) return '어린 시절';
-      return '어릴 때';
+      if (!last) return null;
+      var text = '';
+      if (last[1]) text = last[1] + '세 때';
+      else {
+        var raw = last[0].replace(/\s+/g, ' ').trim();
+        if (/초등/.test(raw)) text = '초등학생 때';
+        else if (/중학/.test(raw)) text = '중학생 때';
+        else if (/고등/.test(raw)) text = '고등학생 때';
+        else if (/어릴|어렸을|어린|시절|적/.test(raw)) text = '어릴 때';
+        else text = raw;
+      }
+      return { text: text, index: last.index };
+    }
+    function findAgeCueBefore(sentenceText, pos) {
+      var a = lastAgeCue(sentenceText, pos);
+      return a ? a.text : '';
+    }
+
+    // 시점 메모는 키워드에 가장 가까운 것(나이 시점 vs 연도)을 고른다
+    function findTimeCueBefore(sentenceText, pos, yNow) {
+      var a = lastAgeCue(sentenceText, pos);
+      var y = lastYearMatch(sentenceText, pos, yNow);
+      if (a && y) return (a.index >= y.index) ? a.text : (y.year + '년');
+      if (a) return a.text;
+      if (y) return y.year + '년';
+      return '';
     }
 
     sentenceMeta.forEach(function (meta) {
@@ -642,16 +800,36 @@
           }
           if (attachedKey && ['조부', '조모', '외조부', '외조모', '형', '오빠', '누나', '언니', '남동생', '여동생', '동생', '손자', '손녀'].indexOf(attachedKey) !== -1) continue;
         }
-        var year = findYearBefore(meta.text, m.index);
-        var ageCue = (kw === '이혼' || kw === '별거' || kw === '사별') ? findAgeCueBefore(meta.text, m.index) : '';
+        var year = findYearBefore(meta.text, m.index, nowYear);
+        var baseLabel = '결혼';
+        if (isDivorceInProgressKw(kw)) baseLabel = '이혼 진행 중';
+        else if (/^이혼/.test(kw)) baseLabel = '이혼';
+        else if (/^별거/.test(kw)) baseLabel = '별거';
+        else if (/^사별/.test(kw)) baseLabel = '사별';
+        else if (/^재혼/.test(kw)) baseLabel = '재혼';
+        else if (/^사실혼/.test(kw)) baseLabel = '사실혼';
+        else if (/^동거/.test(kw)) baseLabel = '동거';
+        else if (/결혼|혼인/.test(kw)) baseLabel = '결혼';
+        var ageCue = /이혼|별거|사별|재혼/.test(kw) ? findAgeCueBefore(meta.text, m.index) : '';
         var label = '';
-        if (kw === '재혼') label = '재혼' + (year ? ' ' + year : '');
-        else if (kw === '이혼') label = ageCue ? (ageCue + ' 이혼') : ('이혼' + (year ? ' ' + year : ''));
-        else if (kw === '별거') label = ageCue ? (ageCue + ' 별거') : ('별거' + (year ? ' ' + year : ''));
-        else if (kw === '사별') label = ageCue ? (ageCue + ' 사별') : ('사별' + (year ? ' ' + year : ''));
-        else if (kw === '동거') label = '동거';
-        else if (year) label = '결혼 ' + year;
+        if (/^(?:동거|사실혼)/.test(kw)) label = baseLabel;
+        else if (ageCue) label = ageCue + ' ' + baseLabel;
+        else if (year) label = baseLabel + ' ' + year;
+        else label = baseLabel;
         ensureUnion(pair[0], pair[1], type, label);
+        if (type === 'cohabiting' && /^(?:동거|사실혼)/.test(kw)) {
+          // 동거·사실혼 부부는 함께 사는 것으로 표시
+          pair[0].cohabit = true;
+          pair[1].cohabit = true;
+        }
+        if (/^사별/.test(kw)) {
+          // 사별 = 배우자가 먼저 세상을 떠남
+          var idxNow = getIndexPerson();
+          if (idxNow) {
+            var otherP = (pair[0].id === idxNow.id) ? pair[1] : (pair[1].id === idxNow.id ? pair[0] : null);
+            if (otherP) otherP.deceased = true;
+          }
+        }
       }
     });
 
@@ -687,14 +865,14 @@
           if (pk === '과' || pk === '와' || pk === '랑' || pk === '이랑' || pk === '하고') objStart = k;
           else break;
         }
-        var subjects = before.slice(0, objStart);
+        var subjects = before.slice(0, objStart).filter(function (s) { return !gapClauseBreak(meta.text, s.end, verbStart); });
         if (subjects.length) return subjects;
       }
       // 목적어 표지가 없으면 이/가/께서 → 은/는 → 바로 앞 언급 순
       var subj = nearestMentionBefore(meta, verbStart, isSubjectParticle);
-      if (subj) return [subj];
+      if (subj && !gapClauseBreak(meta.text, subj.end, verbStart)) return [subj];
       var topic = nearestMentionBefore(meta, verbStart, function (p) { return isTopicParticle(p) || isSubjectParticle(p); });
-      if (topic) return [topic];
+      if (topic && !gapClauseBreak(meta.text, topic.end, verbStart)) return [topic];
       return [before[before.length - 1]];
     }
 
@@ -720,7 +898,7 @@
         var prev = before[i], next = before[i + 1];
         if (prev.key === next.key && Math.abs(prev.start - next.start) < 2) continue;
         var gap = meta.text.slice(prev.end, next.start);
-        if (/^[)）]?\s*[·,/]?\s*(?:과|와|랑|이랑|하고)?\s*[·,/]?\s*$/.test(gap) && /(?:과|와|랑|이랑|하고|[·,/])/.test(gap)) {
+        if (gapConnector(gap)) {
           if (!picked.some(function (p) { return p.key === prev.key; })) picked.push(prev);
         } else break;
       }
@@ -728,8 +906,23 @@
       ms.forEach(function (m) {
         if (m.end > kwStart) return;
         if (picked.some(function (p) { return p.key === m.key; })) return;
+        if (gapClauseBreak(meta.text, m.end, kwStart)) return;
         var mk = strictTopicMarker(meta.text, m, kwStart);
         if (isTopicParticle(mk) || isSubjectParticle(mk)) picked.push(m);
+      });
+      // 주어가 '조부와 조모가'처럼 나열되면 앞쪽 조부도 함께 사는 사람이다
+      picked.slice().forEach(function (pm) {
+        var idx = before.indexOf(pm);
+        for (var k = idx - 1; k >= 0; k--) {
+          var prev = before[k], next = before[k + 1];
+          if (prev.key === next.key && Math.abs(prev.start - next.start) < 2) continue;
+          var gap = meta.text.slice(prev.end, next.start);
+          if (gapConnector(gap)) {
+            if (!picked.some(function (p) { return p.key === prev.key; })) picked.push(prev);
+            continue;
+          }
+          break;
+        }
       });
       return picked;
     }
@@ -745,10 +938,18 @@
         var dcr = clauseRange(st, dm.index);
         var dmeta = { text: st, mentions: meta.mentions.filter(function (m) { return m.start >= dcr[0] && m.end <= dcr[1]; }) };
         var cand = nearestMentionBefore(dmeta, dm.index, function (p) { return isSubjectParticle(p) || isTopicParticle(p); });
-        if (cand && peopleByKey[cand.key]) peopleByKey[cand.key].deceased = true;
+        var deadCue = findTimeCueBefore(st, dm.index, nowYear);
+        if (cand && peopleByKey[cand.key]) {
+          peopleByKey[cand.key].deceased = true;
+          if (deadCue) addNote(peopleByKey[cand.key], deadCue + ' 별세');
+        }
         if (cand && cand.expandedFrom === '부모') {
-          if (peopleByKey['부']) peopleByKey['부'].deceased = true;
-          if (peopleByKey['모']) peopleByKey['모'].deceased = true;
+          ['부', '모'].forEach(function (pk) {
+            if (peopleByKey[pk]) {
+              peopleByKey[pk].deceased = true;
+              if (deadCue) addNote(peopleByKey[pk], deadCue + ' 별세');
+            }
+          });
         }
       }
 
@@ -764,10 +965,12 @@
       }
       // '주양육'이라고 단독으로 적힌 경우(예: 조모(76, 주양육))는 위 괄호 파서가 처리
 
-      // 동거·생활 (짧은 구어체: '외조모와 생활', '할머니랑 삼', '조모와 거주', '함께 살고')
-      var coRe = /(?:함께|같이)\s*(?:살|삼|생활|거주)|(?:랑|이랑|와|과|하고)\s*(?:살|삼|생활|거주)|동거|거주/g;
+      // 동거·생활 (짧은 구어체: '외조모와 생활', '할머니랑 삼', '조모와 거주', '함께 살고', '같이 지냄')
+      var coRe = /(?:함께|같이)\s*(?:살|사는|산다|삼|생활|거주|지냄|지낸|지내는|지내|머물)|(?:랑|이랑|와|과|하고)\s*(?:살|사는|산다|삼|생활|거주|지냄|지낸|지내는|지내)|동거|거주/g;
       var co;
       while ((co = coRe.exec(st))) {
+        // '비동거'의 '동거'를 동거로 오인하지 않는다
+        if (/^동거$/.test(co[0]) && co.index > 0 && st[co.index - 1] === '비') continue;
         var coMentions = pickCohabitMentions(meta, co.index);
         if (!coMentions.length) continue;
         coMentions.forEach(function (mt) {
@@ -782,16 +985,34 @@
         if (peopleByKey['본인']) peopleByKey['본인'].cohabit = true;
       }
 
-      // 메모 키워드
-      var noteRe = /(독립|분가|따로\s*살|군복무|중학생|고등학생|초등학생|대학생|재학\s*중|학업\s*중단|가출|입원\s*중|시설\s*입소)/g;
+      // 비동거: '따로 삶', '떨어져 살고', '비동거' → 동거 아님 + 메모
+      var sepRe = /(?:따로|떨어져|별도로|분리되어)\s*(?:살|사는|산다|삼|생활|거주|지냄|지내|삶)|비동거/g;
+      var sm;
+      while ((sm = sepRe.exec(st))) {
+        var scr = clauseRange(st, sm.index);
+        var smeta = { text: st, mentions: meta.mentions.filter(function (m) { return m.start >= scr[0] && m.end <= scr[1]; }) };
+        var sc = nearestMentionBefore(smeta, sm.index, function (p) { return isSubjectParticle(p) || isTopicParticle(p); });
+        if (sc && peopleByKey[sc.key]) {
+          var sp = peopleByKey[sc.key];
+          sp.cohabit = false;
+          addNote(sp, /비동거/.test(sm[0]) ? '비동거' : '따로 삶');
+        }
+      }
+
+      // 메모 키워드 (시점 표현이 앞에 있으면 함께 붙인다: '초등학생 때 가출', '2025년 입원')
+      var noteRe = /(독립|분가|군복무|군\s*입대|입대|재학\s*중|학업\s*중단|휴학|가출|입원|시설\s*입소|중학생|고등학생|초등학생|대학생)/g;
       var nm;
       while ((nm = noteRe.exec(st))) {
+        // '초등학생 때'처럼 시점 표현으로 쓰인 단어는 메모가 아니다
+        if (/^(?:중학생|고등학생|초등학생|대학생)$/.test(nm[0]) && /^\s*(?:때|시절|무렵|년)/.test(st.slice(nm.index + nm[0].length))) continue;
         var ncr = clauseRange(st, nm.index);
         var nmeta = { text: st, mentions: meta.mentions.filter(function (m) { return m.start >= ncr[0] && m.end <= ncr[1]; }) };
         var nc = nearestMentionBefore(nmeta, nm.index, null);
         if (nc && peopleByKey[nc.key]) {
           var np = peopleByKey[nc.key];
           var noteText = nm[0].replace(/\s+/g, ' ').trim();
+          var noteCue = findTimeCueBefore(st, nm.index, nowYear);
+          if (noteCue) noteText = noteCue + ' ' + noteText;
           if (np.note.indexOf(noteText) === -1) np.note = np.note ? (np.note + ' · ' + noteText) : noteText;
         }
       }
@@ -826,12 +1047,77 @@
       }
     }
 
+    // 함께 사는 부모가 한 명뿐이면 그 부모를 주양육으로 본다 (예: '이혼 과정으로 엄마와 함께 살고')
+    (function () {
+      var cohParents = ['부', '모'].map(function (k) { return peopleByKey[k]; }).filter(function (p) { return p && p.cohabit && !p.deceased; });
+      if (cohParents.length === 1) {
+        var onlyP = cohParents[0];
+        var otherP = onlyP._key === '부' ? peopleByKey['모'] : peopleByKey['부'];
+        if (!otherP || !otherP.cohabit) onlyP.caregiver = true;
+      }
+    })();
+
     // 5) 정서 관계선(비구조선) ------------------------------------------
+    function bondLabelFor(type, raw) {
+      var s = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (type === 'cutoff') {
+        if (/두절/.test(s)) return '연락두절';
+        if (/절연/.test(s)) return '절연';
+        if (/인연|연\s*(?:을|이)?\s*끊/.test(s)) return '연 끊음';
+        if (/왕래/.test(s)) return '왕래 없음';
+        if (/연락/.test(s)) return '연락 끊김';
+        if (/소식/.test(s)) return '소식 없음';
+        return '단절';
+      }
+      if (type === 'conflict') {
+        if (/사이/.test(s)) return '사이 안 좋음';
+        if (/관계/.test(s)) return '관계 안 좋음';
+        if (/다투|다툼|다퉈|다툰/.test(s)) return /자주/.test(s) ? '자주 다툼' : '다툼';
+        if (/싸움|싸우|싸운|싸워/.test(s)) return /자주/.test(s) ? '자주 싸움' : '싸움';
+        if (/불화/.test(s)) return '불화';
+        if (/험악/.test(s)) return '험악';
+        if (/폭력|학대/.test(s)) return s;
+        return '갈등';
+      }
+      if (type === 'distant') {
+        if (/소원/.test(s)) return '소원';
+        if (/서먹/.test(s)) return '서먹';
+        if (/어색/.test(s)) return '어색';
+        if (/거리감|멀어/.test(s)) return '거리감';
+        if (/냉랭/.test(s)) return '냉랭';
+        if (/소홀/.test(s)) return '소홀';
+        return '소원';
+      }
+      if (type === 'close') {
+        if (/관계/.test(s)) return '관계 좋음';
+        if (/사이/.test(s)) return '사이 좋음';
+        if (/잘\s*지내|잘\s*지냄|잘\s*지낸/.test(s)) return '잘 지냄';
+        if (/통화/.test(s)) return s;
+        if (/자주\s*연락/.test(s)) return '자주 연락';
+        if (/친함|친한/.test(s)) return '친함';
+        if (/의지/.test(s)) return '의지함';
+        if (/가깝|가까움/.test(s)) return '가까움';
+        if (/밀착/.test(s)) return '밀착';
+        if (/친밀/.test(s)) return '친밀';
+        if (/신뢰/.test(s)) return '신뢰';
+        if (/애정/.test(s)) return '애정';
+        if (/다정/.test(s)) return '다정';
+        return '친밀';
+      }
+      if (type === 'support') {
+        if (/지지/.test(s)) return '지지';
+        if (/버팀목|힘이\s*되어/.test(s)) return '버팀목';
+        if (/의지할/.test(s)) return '의지';
+        return '지지';
+      }
+      return s;
+    }
+
     var BOND_PATTERNS = [
-      { type: 'cutoff', re: /(연락\s*(?:이|은|도)?\s*(?:두절|끊|안\s*됨|없|되지|어렵)|단절|왕래가?\s*없|소식이?\s*없|끊겨|끊긴|끊김|미접촉)/g, label: '단절' },
-      { type: 'conflict', re: /(갈등|대립|충돌|다툼|불화|폭력|학대|원망|미워|증오|부딪|소송)/g, label: '갈등' },
+      { type: 'cutoff', re: /(연락\s*(?:이|은|도)?\s*(?:두절|끊|안\s*됨|없|되지|어렵)|연락\s*두절|인연을?\s*끊|연\s*(?:을|이)?\s*끊|절연|왕래가?\s*(?:없|끊)|왕래\s*없음|소식이?\s*없|미접촉|단절|끊겨|끊긴|끊김)/g, label: '단절' },
+      { type: 'conflict', re: /(사이가?\s*(?:안\s*좋|나쁘|나쁨|최악)|관계가?\s*(?:안\s*좋|나쁘|나쁨)|자주\s*다투|다툼|다퉈|다툰|싸움|싸우|싸운|싸워|불화|험악|갈등|대립|충돌|폭력|학대|원망|미워|증오|부딪|소송)/g, label: '갈등' },
       { type: 'distant', re: /(소원|서먹|어색|멀어|거리감|냉랭|소홀)/g, label: '소원' },
-      { type: 'close', re: /(밀착|친밀|가깝|가까움|친함|친한|신뢰|애정|다정|의지하)/g, label: '친밀' },
+      { type: 'close', re: /(밀착|친밀|가깝|가까움|친함|친한|신뢰|애정|다정|의지하|의지함|의지해|의지한다|관계가?\s*(?:좋|원만|양호)|사이가?\s*좋|잘\s*지냄|잘\s*지내|잘\s*지낸다|자주\s*통화|자주\s*연락)/g, label: '친밀' },
       { type: 'support', re: /(지지해|지지함|지지가|지지를|지지하는|지지\s*관계|지지적|버팀목|힘이\s*되어|의지할)/g, label: '지지' }
     ];
 
@@ -842,35 +1128,61 @@
       if (!ms.length) return null;
       var before = ms.filter(function (m) { return m.end <= kwStart; });
       if (!before.length) return null;
+      var selfP = getIndexPerson();
       var b = before[before.length - 1];
       var personB = peopleByKey[b.key];
       if (!personB) return null;
-      // '아버지는 연락두절'처럼 B가 절의 주어(은/는/이/가)면 중심 인물과의 관계로 본다
       var bMarker = findTopicMarker(meta.text, b, kwStart);
-      if (isTopicParticle(bMarker) || isSubjectParticle(bMarker)) {
-        var selfP = getIndexPerson();
-        if (selfP && selfP.id !== personB.id) return [selfP, personB];
+      var isConnector = bMarker === '와' || bMarker === '과' || bMarker === '랑' || bMarker === '이랑' || bMarker === '하고' || bMarker === '의';
+      // 1) '부와 모는'처럼 앞 언급과 주격 조사(과·와·랑·하고)로 이어진 경우 → 두 사람 사이의 관계
+      function attachedPrev() {
+        for (var i = before.length - 2; i >= 0; i--) {
+          var cand = before[i];
+          if (cand.key === b.key && Math.abs(cand.start - b.start) < 2) continue;
+          var gap = meta.text.slice(cand.end, b.start);
+          if (gapHasWordConnector(gap)) return cand;
+          break;
+        }
+        return null;
       }
-      var a = null;
-      for (var i = before.length - 2; i >= 0; i--) {
-        var cand = before[i];
-        if (cand.key === b.key && Math.abs(cand.start - b.start) < 2) continue;
-        var p = findTopicMarker(meta.text, cand, b.start);
-        if (isTopicParticle(p) || isSubjectParticle(p)) { a = cand; break; }
-      }
-      if (!a) {
-        for (var j = before.length - 2; j >= 0; j--) {
-          if (before[j].key !== b.key) { a = before[j]; break; }
+      if (isConnector || isTopicParticle(bMarker) || isSubjectParticle(bMarker)) {
+        var prevAtt = attachedPrev();
+        if (prevAtt) {
+          var pPrev = peopleByKey[prevAtt.key];
+          if (pPrev && pPrev.id !== personB.id) return [pPrev, personB];
         }
       }
-      var personA = a ? peopleByKey[a.key] : null;
-      if (!personA || personA.id === personB.id) {
-        // 한 사람만 언급(예: '조모와 밀착') → 중심 인물과의 관계
-        var self = getIndexPerson();
-        if (self && self.id !== personB.id) personA = self;
+      if (isConnector) {
+        // '아버지와는 ... 관계가 좋음' → 절의 주어(은/는/이/가)가 있으면 그 사람, 없으면 중심 인물
+        var subj = null;
+        for (var i2 = before.length - 1; i2 >= 0; i2--) {
+          var cand2 = before[i2];
+          if (cand2 === b) continue;
+          if (cand2.key === b.key && Math.abs(cand2.start - b.start) < 2) continue;
+          if (gapClauseBreak(meta.text, cand2.end, b.start)) continue;
+          var p2 = findTopicMarker(meta.text, cand2, b.start);
+          if (isTopicParticle(p2) || isSubjectParticle(p2)) { subj = cand2; break; }
+        }
+        var personA = subj ? peopleByKey[subj.key] : selfP;
+        if (!personA || personA.id === personB.id) personA = selfP;
+        if (personA && personA.id !== personB.id) return [personA, personB];
+        return null;
       }
-      if (!personA || personA.id === personB.id) return null;
-      return [personA, personB];
+      if (isTopicParticle(bMarker) || isSubjectParticle(bMarker) || isObjectParticle(bMarker)) {
+        // '아버지는 연락두절', '아버지를 일주일에 한 번 만남' → 중심 인물과의 관계
+        if (selfP && selfP.id !== personB.id) return [selfP, personB];
+        return null;
+      }
+      var a = null;
+      for (var j = before.length - 2; j >= 0; j--) {
+        if (before[j].key !== b.key) { a = before[j]; break; }
+      }
+      var personA2 = a ? peopleByKey[a.key] : null;
+      if (!personA2 || personA2.id === personB.id) {
+        if (selfP && selfP.id !== personB.id) personA2 = selfP;
+      }
+      if (!personA2 || personA2.id === personB.id) return null;
+      return [personA2, personB];
     }
 
     function getIndexPerson() {
@@ -909,7 +1221,7 @@
               var prevM = inClause[w];
               var nextM = inClause[w + 1];
               var gap = meta.text.slice(prevM.end, nextM.start);
-              if (/^\s*(?:[\)）])?\s*[·,/]?\s*(?:과|와|랑|이랑|하고)?\s*[·,/]?\s*$/.test(gap) && gap.trim() !== '') {
+              if (gapConnector(gap)) {
                 var pObj = peopleByKey[prevM.key];
                 if (pObj && pObj.id !== pair[0].id && !partners.some(function (pp) { return pp.id === pObj.id; })) partners.push(pObj);
               } else break;
@@ -921,12 +1233,84 @@
               return bd.type === bp.type && ((bd.from === pair[0].id && bd.to === partner.id) || (bd.from === partner.id && bd.to === pair[0].id));
             });
             if (dup) return;
-            var label = m[0] === '갈등' || m[0] === '밀착' || m[0] === '친밀' || m[0] === '소원' || m[0] === '단절' ? m[0] : bp.label;
-            if (/연락/.test(m[0])) label = '연락두절';
-            if (/지지/.test(m[0])) label = '지지';
+            var label = bondLabelFor(bp.type, m[0]);
             model.bonds.push({ id: 'b' + (model.bonds.length + 1), from: pair[0].id, to: partner.id, type: bp.type, label: label });
           });
         }
+      });
+    });
+
+    // 5-2) 만남·연락 빈도 메모: '한 달에 한 번씩 만나서' → '월 1회 만남', '주 2회 통화' 등
+    var KOR_N2 = { '한': 1, '두': 2, '세': 3, '네': 4, '1': 1, '2': 2, '3': 3, '4': 4 };
+    function freqVerbKo(v) {
+      if (/만나|만남|만났|만난|봄|본다|보고/.test(v)) return '만남';
+      if (/통화|전화/.test(v)) return '통화';
+      if (/연락|문자/.test(v)) return '연락';
+      if (/방문|찾아/.test(v)) return '방문';
+      if (/왕래/.test(v)) return '왕래';
+      return '';
+    }
+    function freqVerbAfter(textStr, endPos) {
+      var tail = textStr.slice(endPos, endPos + 12);
+      var vm = tail.match(/^\s*(?:씩|에|는|도|을|를|와|과|랑|이랑|만|나)?\s*(만나|만남|만났|만난|통화|전화|연락|문자|방문|찾아|봄|본다|보고|왕래)/);
+      return vm ? freqVerbKo(vm[1]) : '';
+    }
+    var FREQ_RULES = [
+      { re: /(?:(?:한|매)\s*달에|매달|매월)\s*(?:한|1)\s*(?:번|차례)(?:씩)?|월\s*1\s*회/g, base: function () { return '월 1회'; } },
+      { re: /(?:(?:한|매)\s*달에|매달|매월)\s*(?:두|세|2|3)\s*(?:번|차례)(?:씩)?|월\s*([2-3])\s*회/g, base: function (fm) { return '월 ' + (KOR_N2[fm[1]] || fm[1]) + '회'; } },
+      { re: /(?:일주일에|한\s*주일에?|주\s*)\s*(?:한\s*번|1\s*번|한\s*차례|1\s*차례|1\s*회)/g, base: function () { return '주 1회'; } },
+      { re: /(?:일주일에|한\s*주일에?)\s*(두|세|네|2|3|4)\s*(?:번|차례)(?:씩)?|주\s*([2-4])\s*회/g, base: function (fm) { return '주 ' + (KOR_N2[fm[1]] || fm[2] || fm[1]) + '회'; } },
+      { re: /(?:일\s*년에|1\s*년에|한\s*해에)\s*한\s*두\s*번|연\s*1\s*[~\-]\s*2\s*회/g, base: function () { return '연 1~2회'; } },
+      { re: /(?:일\s*년에|1\s*년에|한\s*해에)\s*(?:한|1)\s*(?:번|차례)/g, base: function () { return '연 1회'; } },
+      { re: /명절에만|명절\s*때(?:만)?|명절\s*날(?:만)?/g, base: function () { return '명절에만'; } },
+      { re: /자주\s*(?:통화|연락|만나|만남|봄|본다)/g, base: function () { return '자주'; }, keepVerb: true },
+      { re: /가끔(?:씩)?/g, base: function () { return '가끔'; }, needsVerb: true }
+    ];
+    sentenceMeta.forEach(function (meta) {
+      var found = [];
+      FREQ_RULES.forEach(function (rule) {
+        rule.re.lastIndex = 0;
+        var fm;
+        while ((fm = rule.re.exec(meta.text))) {
+          var start = fm.index, end = fm.index + fm[0].length;
+          if (found.some(function (f) { return start < f.end && end > f.start; })) continue;
+          var label;
+          if (rule.keepVerb) {
+            label = fm[0].replace(/\s+/g, ' ').trim();
+          } else {
+            var base = rule.base(fm);
+            var verb = freqVerbAfter(meta.text, end);
+            if (rule.needsVerb && !verb) continue;
+            label = base;
+            if (verb && base.indexOf(verb) === -1) label = base + ' ' + verb;
+          }
+          found.push({ start: start, end: end, label: label });
+        }
+      });
+      found.sort(function (a, b) { return a.start - b.start; });
+      found.forEach(function (f) {
+        var pair = pickBondPair(meta, f.start);
+        if (!pair) {
+          // 빈도 표현이 먼저 나온 경우('일주일에 한 번 아버지를 만남') → 뒤의 첫 언급
+          var afterMs = meta.mentions.filter(function (m) { return m.start >= f.end; });
+          if (afterMs.length && peopleByKey[afterMs[0].key]) {
+            var selfP2 = getIndexPerson();
+            if (selfP2 && selfP2.id !== peopleByKey[afterMs[0].key].id) pair = [selfP2, peopleByKey[afterMs[0].key]];
+          }
+        }
+        if (!pair) return;
+        var bond = null;
+        model.bonds.forEach(function (bd) {
+          if ((bd.from === pair[0].id && bd.to === pair[1].id) || (bd.from === pair[1].id && bd.to === pair[0].id)) bond = bd;
+        });
+        if (bond) {
+          if (bond.label.indexOf(f.label) === -1) bond.label = (bond.label ? bond.label + ' · ' : '') + f.label;
+          return;
+        }
+        // 정서 관계선이 없으면 상대 인물의 메모로 보존
+        var idxP = getIndexPerson();
+        var target = (idxP && pair[1].id === idxP.id) ? pair[0] : pair[1];
+        if (target && target._key !== '본인') addNote(target, f.label);
       });
     });
 
@@ -978,8 +1362,10 @@
     var children = [];
     if (indexPerson) children.push(indexPerson);
     siblingKeys.forEach(function (k) { if (byKey[k] && children.indexOf(byKey[k]) === -1) children.push(byKey[k]); });
+    extraSiblings.forEach(function (p) { if (children.indexOf(p) === -1) children.push(p); });
 
-    var father = byKey['부'], mother = byKey['모'], singleParent = byKey['한부모'];
+    var father = byKey['부'], mother = byKey['모'];
+    var singleParent = byKey['한부모'] || byKey['미혼모'] || byKey['미혼부'] || byKey['위탁모'] || byKey['위탁부'];
     if (children.length) {
       if (father && mother) {
         var uf = ensureUnion(father, mother, null, '');
@@ -1004,6 +1390,7 @@
         }
         if (!linkedGp && indexPerson) {
           siblingKeys.forEach(function (k) { if (byKey[k]) addSibling(byKey[k], indexPerson); });
+          extraSiblings.forEach(function (p) { addSibling(p, indexPerson); });
         }
       }
     }
@@ -1077,20 +1464,20 @@
       if (pm) {
         cueText = pm[1].trim();
       } else {
-        // 괄호가 없으면 가까운 뒤쪽 12자에서 강도 단서 찾기
-        var tail = after.slice(0, 14);
+        // 괄호가 없으면 같은 절 안쪽(최대 40자)에서 강도 단서 찾기
+        var tail = after.slice(0, 40);
         var cut = tail.search(/[,.\n;。!?]/);
         if (cut > -1) tail = tail.slice(0, cut);
         cueText = tail.trim();
       }
       // 강도 판정
       var probe = cueText;
-      if (/갈등|대립|충돌/.test(probe)) tie = 'conflictual';
-      else if (/스트레스|부담|힘듦|힘들|압박|불만/.test(probe)) tie = 'stressful';
+      if (/갈등|대립|충돌|불화/.test(probe)) tie = 'conflictual';
+      else if (/스트레스|부담|힘듦|힘들|압박|불만|긴장|괴롭/.test(probe)) tie = 'stressful';
       else if (/약함|약한|소수|느슨|가끔|드묾|드물|적음|거의|조금/.test(probe)) tie = 'weak';
       else if (/단절|끊김|연락두절|없음|없다|미이용|안\s*감/.test(probe)) tie = 'broken';
-      else if (/도움|지지|강함|강한|든든|의지|신뢰|정기|활발|좋음|친밀|지원|힘이\s*되어/.test(probe)) tie = 'strong';
-      else if (/보통|연계|이용|참여|다님|다니|방문|연결|연계됨/.test(probe)) tie = 'moderate';
+      else if (/도움|지지|강함|강한|든든|의지|신뢰|정기|활발|좋음|친밀|지원|힘이\s*되어|털어놓|챙겨|보살|후원|따뜻/.test(probe)) tie = 'strong';
+      else if (/보통|연계|이용|참여|다님|다니|방문|연결|연계됨|상담|출석|참석|등록/.test(probe)) tie = 'moderate';
       else {
         // 괄호 안이 '도움'·'보통'처럼 짧은 단어면 사전 조회
         var alias = TIE_ALIASES[cueText.replace(/\s+/g, '')];
@@ -1120,6 +1507,8 @@
     }
 
     // 9) 마무리 정리 ------------------------------------------------------
+    // 고인은 주양육·동거로 표시하지 않는다
+    people.forEach(function (p) { if (p.deceased) { p.caregiver = false; p.cohabit = false; } });
     // index 인물이 '본인'이 아닌 경우 '중심' 표시는 유지하되 이름은 그대로 둔다.
     model.people = people.map(finalizePerson);
     model.unions = model.unions.filter(function (u) {
@@ -1162,6 +1551,7 @@
       }
     });
     if (members.length > 1) return members.join(' · ') + ' 가구';
+    if (idx.note && idx.note.indexOf('1인 가구') !== -1) return idx.name + ' · 1인 가구';
     return idx.name + ' · 동거 가구';
   }
 

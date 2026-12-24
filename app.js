@@ -101,7 +101,7 @@
       modeText: $('#modeText'), modeAi: $('#modeAi'),
       inputCard: $('.input-card'), inputLabelText: $('#inputLabelText'), inputLabelNote: $('#inputLabelNote'),
       inputText: $('#inputText'), sampleRow: $('#sampleRow'), btnMic: $('#btnMic'), btnMicText: $('#btnMicText'),
-      btnDraw: $('#btnDraw'), micHint: $('#micHint'), chipRow: $('#chipRow'), statBadge: $('#statBadge'),
+      btnDraw: $('#btnDraw'), micHint: $('#micHint'), modeHint: $('#modeHint'), chipRow: $('#chipRow'), statBadge: $('#statBadge'),
       btnPrompt: $('#btnPrompt'),
       btnAdd: $('#btnAdd'), btnAddLabel: $('#btnAddLabel'), btnUndo: $('#btnUndo'),
       btnSampleRestore: $('#btnSampleRestore'), btnReset: $('#btnReset'), btnResetLabel: $('#btnResetLabel'),
@@ -231,6 +231,11 @@
     els.modeAi.setAttribute('aria-selected', isAi ? 'true' : 'false');
     els.inputCard.classList.toggle('ai-mode', isAi);
     els.sampleRow.hidden = isAi;
+    if (els.modeHint) {
+      els.modeHint.hidden = isAi;
+      els.modeHint.classList.toggle('ai', isAi);
+      els.modeHint.textContent = '짧은 핵심 문장으로 뼈대를 먼저 잡는 용도예요. 빠진 선은 그림이나 칩을 눌러 바로 고칠 수 있어요.';
+    }
     if (isAi) {
       els.inputLabelText.textContent = 'AI가 정리한 JSON 결과를 붙여넣으세요';
       els.inputLabelNote.textContent = '붙여넣기 파싱';
