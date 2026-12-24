@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
 
   /* ------------------------------------------------------------------ *
    *  역할 사전
@@ -384,7 +384,15 @@
     var warnings = model.warnings;
 
     // 1) 인물 추출 ------------------------------------------------------
-    var mentions = findRoleMentions(text);
+    var rawMentions = findRoleMentions(text);
+    // '한부모 가정' 문구는 실제 부모(부/모·엄마/아빠·부친/모친 등)가 함께 언급되면
+    // 가구 유형 설명일 뿐이므로 임시 '한부모' 인물을 만들지 않는다. (실제 부모를 주양육으로 표시)
+    var hasSingleParentWord = rawMentions.some(function (mt) { return mt.key === '한부모'; });
+    var hasRealParentMention = rawMentions.some(function (mt) { return mt.key === '부' || mt.key === '모'; });
+    var suppressSingleParentNode = hasSingleParentWord && hasRealParentMention;
+    var mentions = suppressSingleParentNode
+      ? rawMentions.filter(function (mt) { return mt.key !== '한부모'; })
+      : rawMentions;
     var peopleByKey = {};
     var people = [];
     var expandedRead = {};
@@ -428,13 +436,24 @@
     });
 
     // 짧은 구어체 가구 유형: "조손가정" 처럼 역할 이름이 없어도 기본 구조를 만든다
-    if (/조손\s*(?:가정|세대|가구|양육|집안)?/.test(text) &&
-        !peopleByKey['조부'] && !peopleByKey['조모'] && !peopleByKey['외조부'] && !peopleByKey['외조모'] &&
-        !peopleByKey['부'] && !peopleByKey['모']) {
-      var gmPerson = ensurePerson('조모');
-      gmPerson.caregiver = true;
-      gmPerson.cohabit = true;
-      if (!gmPerson.note) gmPerson.note = '조손가정';
+    if (/조손\s*(?:가정|세대|가구|양육|집안)?/.test(text)) {
+      var mentionedGrandparents = ['조부', '조모', '외조부', '외조모']
+        .map(function (k) { return peopleByKey[k]; })
+        .filter(Boolean);
+      if (mentionedGrandparents.length) {
+        // 외할머니·조모 등 구체적인 조부모가 이미 있으면 임시 조모 노드를 만들지 않고
+        // 그 조부모를 주양육·동거로 표시한다.
+        mentionedGrandparents.forEach(function (gp) {
+          gp.caregiver = true;
+          gp.cohabit = true;
+          if (!gp.note) gp.note = '조손가정';
+        });
+      } else if (!peopleByKey['부'] && !peopleByKey['모']) {
+        var gmPerson = ensurePerson('조모');
+        gmPerson.caregiver = true;
+        gmPerson.cohabit = true;
+        if (!gmPerson.note) gmPerson.note = '조손가정';
+      }
     }
     if (peopleByKey['한부모']) {
       peopleByKey['한부모'].caregiver = true;
@@ -467,6 +486,9 @@
     var sentences = splitSentences(text);
     var sentenceMeta = sentences.map(function (s) {
       var sMentions = findRoleMentions(s.text);
+      if (suppressSingleParentNode) {
+        sMentions = sMentions.filter(function (mt) { return mt.key !== '한부모'; });
+      }
       // 같은 사람의 중복 언급(부모 확장 포함)을 하나로
       var uniq = [];
       sMentions.forEach(function (mt) {
@@ -480,6 +502,8 @@
     // 3) 부부 관계(구조선) ----------------------------------------------
     function ensureUnion(personA, personB, type, label) {
       if (!personA || !personB || personA.id === personB.id) return null;
+      // 부–모 관계는 항상 부를 앞에 둔다 (표시 순서·요약문 일관성)
+      if (personA._key === '모' && personB._key === '부') { var swapP = personA; personA = personB; personB = swapP; }
       var found = null;
       for (var i = 0; i < model.unions.length; i++) {
         var u = model.unions[i];
@@ -571,6 +595,19 @@
       return m2 ? m2[1] : '';
     }
 
+    // '5세 때 부친과 이혼', '어릴 때 아빠와 이혼'처럼 이혼 시점 표현을 관계 메모로 남긴다.
+    function findAgeCueBefore(sentenceText, pos) {
+      var cr = clauseRange(sentenceText, pos);
+      var slice = sentenceText.slice(Math.max(cr[0], pos - 28), pos);
+      var cueRe = /(\d{1,3})\s*(?:세|살)\s*(?:때|무렵|즈음)|(?:어릴|어렸을)\s*때|어린\s*시절/g;
+      var m, last = null;
+      while ((m = cueRe.exec(slice))) last = m;
+      if (!last) return '';
+      if (last[1]) return last[1] + '세 때';
+      if (/시절/.test(last[0])) return '어린 시절';
+      return '어릴 때';
+    }
+
     sentenceMeta.forEach(function (meta) {
       var re = new RegExp(COUPLE_KEYWORD_RE.source, 'g');
       var m;
@@ -606,11 +643,12 @@
           if (attachedKey && ['조부', '조모', '외조부', '외조모', '형', '오빠', '누나', '언니', '남동생', '여동생', '동생', '손자', '손녀'].indexOf(attachedKey) !== -1) continue;
         }
         var year = findYearBefore(meta.text, m.index);
+        var ageCue = (kw === '이혼' || kw === '별거' || kw === '사별') ? findAgeCueBefore(meta.text, m.index) : '';
         var label = '';
         if (kw === '재혼') label = '재혼' + (year ? ' ' + year : '');
-        else if (kw === '이혼') label = '이혼' + (year ? ' ' + year : '');
-        else if (kw === '별거') label = '별거' + (year ? ' ' + year : '');
-        else if (kw === '사별') label = '사별' + (year ? ' ' + year : '');
+        else if (kw === '이혼') label = ageCue ? (ageCue + ' 이혼') : ('이혼' + (year ? ' ' + year : ''));
+        else if (kw === '별거') label = ageCue ? (ageCue + ' 별거') : ('별거' + (year ? ' ' + year : ''));
+        else if (kw === '사별') label = ageCue ? (ageCue + ' 사별') : ('사별' + (year ? ' ' + year : ''));
         else if (kw === '동거') label = '동거';
         else if (year) label = '결혼 ' + year;
         ensureUnion(pair[0], pair[1], type, label);
@@ -758,6 +796,35 @@
         }
       }
     });
+
+    // '한부모 가정' + 실제 부모가 함께 언급된 경우: 임시 '한부모' 노드 대신
+    // 그 부모를 주양육·동거로 표시한다. 부·모가 둘 다 있으면 동거 중인 쪽 → '한부모' 뒤에 먼저 나온 쪽 순.
+    if (suppressSingleParentNode) {
+      var parentCandidates = ['부', '모'].map(function (k) { return peopleByKey[k]; }).filter(Boolean);
+      if (parentCandidates.length) {
+        var chosenParent = null;
+        if (parentCandidates.length === 1) {
+          chosenParent = parentCandidates[0];
+        } else {
+          var cohabParents = parentCandidates.filter(function (p) { return p.cohabit; });
+          if (cohabParents.length === 1) chosenParent = cohabParents[0];
+          if (!chosenParent) {
+            var spKeyword = rawMentions.filter(function (mt) { return mt.key === '한부모'; })[0];
+            if (spKeyword) {
+              var parentsAfter = rawMentions.filter(function (mt) {
+                return (mt.key === '부' || mt.key === '모') && mt.start >= spKeyword.end;
+              });
+              if (parentsAfter.length) chosenParent = peopleByKey[parentsAfter[0].key];
+            }
+          }
+          if (!chosenParent) chosenParent = cohabParents[0] || parentCandidates[0];
+        }
+        if (chosenParent) {
+          chosenParent.caregiver = true;
+          chosenParent.cohabit = true;
+        }
+      }
+    }
 
     // 5) 정서 관계선(비구조선) ------------------------------------------
     var BOND_PATTERNS = [

@@ -574,6 +574,86 @@ test('29 구어체: "조손가정"·"한부모"만 적어도 본인 중심의 �
   assert.equal(h.warnings.length, 0);
 });
 
+/* 30. 실기기 스크린샷 버그 회귀 — "한부모 가정 엄마와 생활 5세 때 부친과 이혼" */
+test('30 구어체: "한부모 가정 엄마와 생활 5세 때 부친과 이혼" → 한부모 노드 없이 부·모 이혼, 모 주양육·동거', () => {
+  const m = P.parse('한부모 가정 엄마와 생활 5세 때 부친과 이혼', NOW);
+  assert.equal(m.people.length, 3, '한부모 임시 노드를 만들면 안 된다');
+  assert.deepEqual(m.people.map((p) => p.name).sort(), ['모', '부', '본인'].sort());
+  assert.equal(byName(m, '한부모'), undefined, '한부모 노드 없음');
+  assert.equal(m.unions.length, 1, '관계는 부–모 이혼 하나뿐');
+  const u = unionBetween(m, '부', '모');
+  assert.ok(u, '부–모 이혼 관계선');
+  assert.equal(u.type, 'divorced');
+  assert.match(u.label, /5세 때/);
+  assert.match(u.label, /이혼/);
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+  assert.equal(byName(m, '모').caregiver, true, '모 주양육');
+  assert.equal(byName(m, '모').cohabit, true, '모 동거');
+  assert.equal(byName(m, '부').caregiver, false);
+  assert.equal(byName(m, '부').cohabit, false);
+  assert.equal(byName(m, '본인').index, true);
+  assert.equal(m.householdName, '본인 · 모 가구');
+});
+
+/* 31. 같은 유형 — "한부모 가정 아빠와 생활 7세 때 모친과 이혼" */
+test('31 구어체: "한부모 가정 아빠와 생활 7세 때 모친과 이혼" → 부·모 이혼, 부 주양육·동거', () => {
+  const m = P.parse('한부모 가정 아빠와 생활 7세 때 모친과 이혼', NOW);
+  assert.equal(m.people.length, 3);
+  assert.deepEqual(m.people.map((p) => p.name).sort(), ['모', '부', '본인'].sort());
+  assert.equal(byName(m, '한부모'), undefined);
+  assert.equal(m.unions.length, 1);
+  const u = unionBetween(m, '부', '모');
+  assert.ok(u, '부–모 이혼 관계선');
+  assert.equal(u.type, 'divorced');
+  assert.match(u.label, /7세 때/);
+  assert.match(u.label, /이혼/);
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+  assert.equal(byName(m, '부').caregiver, true, '부 주양육');
+  assert.equal(byName(m, '부').cohabit, true, '부 동거');
+  assert.equal(byName(m, '모').caregiver, false);
+  assert.equal(byName(m, '모').cohabit, false);
+  assert.equal(byName(m, '본인').index, true);
+  assert.equal(m.householdName, '본인 · 부 가구');
+});
+
+/* 32. 조손가정 + 구체적 조부모 — "조손가정 외할머니랑 삼" */
+test('32 구어체: "조손가정 외할머니랑 삼" → 임시 조모 없이 외조모가 주양육·동거', () => {
+  const m = P.parse('조손가정 외할머니랑 삼', NOW);
+  assert.equal(m.people.length, 2);
+  assert.equal(byName(m, '조모'), undefined, '임시 조모 노드가 중복 생성되면 안 된다');
+  assert.equal(byName(m, '외조모').caregiver, true, '외조모 주양육');
+  assert.equal(byName(m, '외조모').cohabit, true, '외조모 동거');
+  assert.equal(byName(m, '본인').index, true);
+  const ug = m.unions.find((x) => x.a === byName(m, '외조모').id && x.b === null);
+  assert.ok(ug, '외조모 → 본인 연결');
+  assert.deepEqual(childrenNames(m, ug), ['본인']);
+  assert.equal(m.householdName, '본인 · 외조모 가구');
+});
+
+/* 33. 한부모·조손가정 단독 입력 유지 + "어릴 때 아빠와 이혼" 일반화 */
+test('33 한부모/조손가정 단독 입력은 그대로, "어릴 때 아빠와 이혼"도 부–모 이혼으로', () => {
+  const h = P.parse('한부모 가정', NOW);
+  assert.equal(h.people.length, 2);
+  assert.equal(byName(h, '한부모').caregiver, true);
+  assert.equal(byName(h, '한부모').cohabit, true);
+  assert.ok(h.unions.find((x) => x.a === byName(h, '한부모').id && x.b === null));
+
+  const j = P.parse('조손가정', NOW);
+  assert.equal(j.people.length, 2);
+  assert.equal(byName(j, '조모').caregiver, true);
+  assert.equal(byName(j, '본인').index, true);
+
+  const m = P.parse('엄마와 생활 어릴 때 아빠와 이혼', NOW);
+  assert.equal(m.people.length, 3);
+  assert.equal(byName(m, '한부모'), undefined);
+  const u = unionBetween(m, '부', '모');
+  assert.ok(u, '부–모 이혼 관계선');
+  assert.equal(u.type, 'divorced');
+  assert.match(u.label, /어릴 때/);
+  assert.deepEqual(childrenNames(m, u), ['본인']);
+  assert.equal(byName(m, '모').cohabit, true);
+});
+
 console.log('\n말로 그리는 가계도 · 생태도 — parser.js 테스트');
 console.log(results.join('\n'));
 console.log('\n결과: ' + passed + '개 통과 / ' + failed + '개 실패 (전체 ' + (passed + failed) + '개)\n');
