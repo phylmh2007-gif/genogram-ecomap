@@ -7,10 +7,10 @@
 <meta name="theme-color" content="#0F6E6E">
 <title>한눈에 가족도 — 말로 그리는 가계도 · 생태도</title>
 <meta name="description" content="말하거나 적은 한 문단이 가계도와 생태도가 됩니다. 무료·무로그인·서버 전송 0%, 모든 처리는 브라우저 안에서. PNG·SVG 저장, 가명·관계만 사용.">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.2.0">
+<link rel="stylesheet" href="styles.css?v=1.2.1">
 </head>
 <body>
 
@@ -315,9 +315,16 @@
 
 <script src="vendor/schematex.genogram.min.js"></script>
 <script src="vendor/schematex.ecomap.min.js"></script>
-<script src="parser.js?v=1.2.0"></script>
-<script src="speech.js?v=1.2.0"></script>
-<script src="renderer.js?v=1.2.0"></script>
-<script src="app.js?v=1.2.0"></script>
+<script src="parser.js?v=1.2.1"></script>
+<script src="speech.js?v=1.2.1"></script>
+<script src="renderer.js?v=1.2.1"></script>
+<script src="app.js?v=1.2.1"></script>
+<script>
+  // 홈 화면 설치(브라우저가 보내는 설치 이벤트 보관) · 오프라인 캐시 서비스 워커(네트워크 우선)
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__genogramInstallPrompt = e; });
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+    navigator.serviceWorker.register('./sw.js').catch(function () {});
+  }
+</script>
 </body>
 </html>

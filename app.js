@@ -36,7 +36,8 @@
   var isComposing = false;
   var toastTimer = null;
   var fontCssCache = null;
-  var mic = { supported: false, listening: false, rec: null, baseText: '', finalText: '', gotFinal: false };
+  // 연속 녹음 세션은 speech.js(createSession)가 관리한다 — 한 번 누르면 중지할 때까지 끊기지 않는다
+  var mic = { supported: false, session: null, timerId: null, startedAt: 0 };
 
   /* ------------------------------------------------------------------ */
   /* helpers                                                             */
@@ -724,7 +725,7 @@
   }
 
   function onInputChanged() {
-    if (isComposing || mic.listening) return;
+    if (isComposing || mic.session) return;
     clearTimeout(parseTimer);
     parseTimer = setTimeout(function () {
       var text = els.inputText.value;
@@ -736,6 +737,7 @@
 
   function loadSample(index, opts) {
     opts = opts || {};
+    cancelMic();
     var sample = P.SAMPLES[index] || P.SAMPLES[0];
     if (!opts.silent) pushUndo();
     state.inputMode = 'text';
@@ -752,6 +754,7 @@
 
   function setInputMode(mode) {
     if (state.inputMode === mode) return;
+    if (mic.session) cancelMic();
     state.inputMode = mode;
     renderModeUI();
     saveState();
@@ -762,7 +765,7 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* mic (Web Speech API)                                                */
+  /* mic (Web Speech API) — 한 번 누르면 중지할 때까지 끊기지 않는 연속 녹음 */
   /* ------------------------------------------------------------------ */
   function showMicHint(msg, warn) {
     els.micHint.textContent = msg;
@@ -776,89 +779,95 @@
     else if (!mic.supported) showMicHint('이 브라우저에서는 음성 입력을 지원하지 않아요. ' + MIC_GUIDE, true);
   }
 
+  function micElapsedText(ms) {
+    var total = Math.max(0, Math.floor(ms / 1000));
+    var m = Math.floor(total / 60);
+    var sec = total % 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
+
   function setMicUI(listening) {
-    els.btnMic.classList.toggle('listening', listening);
+    els.btnMic.classList.toggle('listening', !!listening);
     els.btnMic.setAttribute('aria-pressed', listening ? 'true' : 'false');
-    els.btnMicText.textContent = listening ? '듣는 중… (정지)' : '말로 입력';
+    els.btnMicText.textContent = listening ? '듣는 중 0:00 · 중지' : '말로 입력';
+  }
+
+  function updateMicTimerText() {
+    if (!mic.session) return;
+    els.btnMicText.textContent = '듣는 중 ' + micElapsedText(Date.now() - mic.startedAt) + ' · 중지';
+  }
+
+  function startMicTimer() {
+    stopMicTimer();
+    mic.startedAt = Date.now();
+    updateMicTimerText();
+    mic.timerId = setInterval(updateMicTimerText, 1000);
+  }
+
+  function stopMicTimer() {
+    if (mic.timerId) { clearInterval(mic.timerId); mic.timerId = null; }
   }
 
   function stopMic() {
-    if (mic.rec) {
-      try { mic.rec.stop(); } catch (e) {}
-    }
+    if (mic.session) mic.session.stop();
+  }
+
+  // 예시 불러오기·초기화·모드 전환처럼 입력칸 내용이 바뀔 때 녹음을 조용히 버린다
+  function cancelMic() {
+    if (!mic.session) return;
+    var s = mic.session;
+    mic.session = null;
+    s.cancel();
   }
 
   function startMic() {
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (mic.session) { stopMic(); return; }
     if (state.inputMode === 'ai') { toast('AI 붙여넣기 모드에서는 음성 입력 대신 텍스트를 붙여넣어 주세요'); return; }
-    if (!SR) { showMicHint(MIC_GUIDE, true); toast('이 브라우저에서는 음성 입력을 쓸 수 없어요', 3000); return; }
-    if (mic.listening) { stopMic(); return; }
+    if (!SR || !window.GenogramSpeech) { showMicHint(MIC_GUIDE, true); toast('이 브라우저에서는 음성 입력을 쓸 수 없어요', 3000); return; }
 
-    var rec;
-    try { rec = new SR(); } catch (e) { showMicHint(MIC_GUIDE, true); return; }
-    rec.lang = 'ko-KR';
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-
-    mic.rec = rec;
-    mic.baseText = els.inputText.value.trim();
-    mic.finalText = '';
-    mic.gotFinal = false;
-
-    rec.onstart = function () {
-      mic.listening = true;
-      mic.baseText = els.inputText.value.trim(); // 녹음 시작 시점의 기존 입력값을 고정 저장
-      mic.finalText = '';
-      mic.gotFinal = false;
-      setMicUI(true);
-      showMicHint('듣고 있어요… 말씀을 마치면 버튼을 한 번 더 눌러 주세요.', false);
-    };
-    rec.onresult = function (event) {
-      // 안드로이드 크롬은 결과를 누적해 반복 전달하므로 speech.js에서 매번 0번부터 새로 조립한다
-      if (!window.GenogramSpeech) return;
-      var merged = window.GenogramSpeech.mergeSession(mic.finalText, event);
-      mic.finalText = merged.final;
-      if (merged.gotFinal) mic.gotFinal = true;
-      var spoken = merged.text.trim();
-      if (spoken) {
-        els.inputText.value = window.GenogramSpeech.composeWithBase(mic.baseText, spoken);
-      }
-    };
-    rec.onerror = function (event) {
-      var err = event && event.error ? event.error : '';
-      mic.listening = false;
-      mic.rec = null;
-      setMicUI(false);
-      if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture' || err === 'language-not-supported' || err === 'network') {
-        showMicHint(MIC_GUIDE, true);
-        toast('마이크를 쓸 수 없어요 · ' + MIC_GUIDE, 3600);
-      } else if (err !== 'no-speech' && err !== 'aborted') {
-        showMicHint('음성 입력 중 문제가 생겼어요. 아래 안내를 참고해 주세요. ' + MIC_GUIDE, true);
-      } else {
-        showMicHint(MIC_DEFAULT_HINT, false);
-      }
-    };
-    rec.onend = function () {
-      var wasListening = mic.listening;
-      mic.listening = false;
-      mic.rec = null;
-      setMicUI(false);
-      if (wasListening || mic.gotFinal) {
-        if (mic.gotFinal) {
+    // 한 번 누르면 중지할 때까지: 무음·자동 종료(onend)에도 speech.js가 스스로 다시 연결하고,
+    // 재연결 사이 문장도 중복 없이 이어 붙인다. 사용자가 다시 누를 때만 멈춰 그때까지를 반영한다.
+    var session = window.GenogramSpeech.createSession({
+      SR: SR,
+      lang: 'ko-KR',
+      baseText: els.inputText.value,
+      onListening: function (listening) {
+        els.inputText.readOnly = !!listening;
+        if (listening) {
+          setMicUI(true);
+          startMicTimer();
+          showMicHint('듣고 있어요… 말씀을 마치면 버튼을 한 번 더 눌러 주세요. 잠깐 멈춰도 저절로 다시 이어 들어요.', false);
+        } else {
+          stopMicTimer();
+          setMicUI(false);
+        }
+      },
+      onUpdate: function (text) {
+        els.inputText.value = text;
+      },
+      onFinish: function (res) {
+        if (mic.session === session) mic.session = null;
+        stopMicTimer();
+        setMicUI(false);
+        els.inputText.readOnly = false;
+        if (res.reason === 'error') {
+          showMicHint(res.message + ' ' + MIC_GUIDE, true);
+          toast('마이크를 쓸 수 없어요 · ' + res.message, 4200);
+        } else {
           showMicHint(MIC_DEFAULT_HINT, false);
+        }
+        if (res.changed) {
+          els.inputText.value = res.text;
+          state.lastParsedText = res.text;
           parseTextNow(true);
+        } else if (res.reason !== 'error') {
+          toast('들은 말이 없어요. 버튼을 눌러 다시 말씀해 주세요.', 3000);
         }
       }
-    };
-    try {
-      rec.start();
-    } catch (e) {
-      mic.listening = false;
-      mic.rec = null;
-      setMicUI(false);
-      showMicHint(MIC_GUIDE, true);
-    }
+    });
+    mic.session = session;
+    session.start();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1116,6 +1125,7 @@
     clearTimeout(state.confirmResetTimer);
     state.confirmReset = false;
     els.btnResetLabel.textContent = '초기화';
+    cancelMic();
     pushUndo();
     state.model = P.normalizeModel(null);
     state.selection = null;
@@ -1311,6 +1321,7 @@
 
   function importJSONFile(file) {
     if (!file) return;
+    cancelMic();
     var reader = new FileReader();
     reader.onload = function () {
       try {
@@ -1424,6 +1435,7 @@
 
     // mic
     els.btnMic.addEventListener('click', startMic);
+    window.addEventListener('pagehide', cancelMic);
 
     // chips
     els.chipRow.addEventListener('click', function (e) {
