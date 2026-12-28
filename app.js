@@ -93,6 +93,95 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* 안드로이드 뒤로가기 대응 — 열린 레이어마다 history 항목 하나        */
+  /*  · 화면 상태에서 열린 레이어 id 목록(우선순위 순: 뒤일수록 위)을 계산 */
+  /*  · UI로 닫으면 history.back()으로 항목을 정리해 '두 번 눌러야 닫히는' */
+  /*    잔여 항목을 남기지 않고, popstate(뒤로가기)면 그 레이어를 닫는다  */
+  /* ------------------------------------------------------------------ */
+  var BackNav = (function () {
+    var KEY = '__backNav';
+    var APP = 'genogram-ecomap';
+    var stack = [];
+    var closers = {};
+    var busy = false;
+    var pending = false;
+    var scheduled = false;
+    var started = false;
+
+    function depth() {
+      var s = window.history.state;
+      return s && s[KEY] === APP && typeof s.d === 'number' ? s.d : 0;
+    }
+
+    function run() {
+      scheduled = false;
+      if (busy || pending) return;
+      var d = depth();
+      if (!started) {
+        started = true;
+        // 새로고침·앱 재실행으로 새 문서가 열렸는데 이전 history 항목(d>0)이 남아 있으면
+        // 뒤로 보내지 않고 현재 항목을 기준(0)으로 다시 맞춘 뒤, 지금 화면에 필요한 만큼 새로 쌓는다.
+        if (d > 0 && stack.length < d) {
+          try { window.history.replaceState({ __backNav: APP, d: 0 }, ''); } catch (e) {}
+          d = 0;
+        }
+      }
+      if (stack.length > d) {
+        for (var i = d + 1; i <= stack.length; i++) {
+          try { window.history.pushState({ __backNav: APP, d: i }, ''); } catch (e) {}
+        }
+      } else if (stack.length < d) {
+        pending = true;
+        try { window.history.back(); } catch (e) { pending = false; }
+      }
+    }
+
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      if (typeof Promise === 'function') Promise.resolve().then(run);
+      else setTimeout(run, 0);
+    }
+
+    window.addEventListener('popstate', function (e) {
+      var s = e.state;
+      var d = s && s[KEY] === APP && typeof s.d === 'number' ? s.d : 0;
+      if (pending) { pending = false; schedule(); return; }
+      var toClose = [];
+      while (stack.length > d) toClose.push(stack.pop());
+      if (toClose.length) {
+        busy = true;
+        try {
+          for (var i = 0; i < toClose.length; i++) {
+            var fn = closers[toClose[i]];
+            if (typeof fn === 'function') { try { fn(); } catch (err) {} }
+          }
+        } finally { busy = false; }
+      }
+      schedule();
+    });
+
+    return {
+      register: function (id, fn) { closers[id] = fn; },
+      set: function (ids) {
+        stack = ids.slice();
+        schedule();
+      }
+    };
+  })();
+
+  // 지금 화면 상태에서 열려 있는 레이어를 우선순위 순서로 계산한다(뒤일수록 위에 있다).
+  function syncBackNav() {
+    var ids = [];
+    if (state.tab === 'ecomap') ids.push('tab');
+    if (state.inputMode === 'ai') ids.push('mode');
+    if (state.selection) ids.push('sheet');
+    if (els.exportMenu && !els.exportMenu.hidden) ids.push('export');
+    if (els.onboarding && !els.onboarding.hidden) ids.push('onboarding');
+    BackNav.set(ids);
+  }
+
+  /* ------------------------------------------------------------------ */
   /* init                                                                */
   /* ------------------------------------------------------------------ */
   function init() {
@@ -120,6 +209,13 @@
     };
 
     mic.supported = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    // 뒤로가기로 닫을 때의 동작 — 가장 위에 열린 레이어부터 순서대로
+    BackNav.register('tab', function () { switchTab('genogram'); });
+    BackNav.register('mode', function () { setInputMode('text'); });
+    BackNav.register('sheet', function () { select(null); });
+    BackNav.register('export', function () { closeExportMenu(); });
+    BackNav.register('onboarding', function () { closeOnboarding(false); });
 
     bindEvents();
     detectInAppBrowser();
@@ -222,6 +318,7 @@
     els.legendGeno.hidden = !isGeno;
     els.legendEco.hidden = isGeno;
     els.btnAddLabel.textContent = isGeno ? '인물 추가' : '자원 추가';
+    syncBackNav();
   }
 
   function renderModeUI() {
@@ -251,6 +348,7 @@
     if (!mic.supported) {
       // 미지원 브라우저에서도 버튼은 남겨 두되, 누르면 안내한다
     }
+    syncBackNav();
   }
 
   function renderToolbar() {
@@ -618,6 +716,7 @@
       els.sheet.classList.remove('open');
       els.sheet.setAttribute('aria-hidden', 'true');
       els.sheetBody.innerHTML = '';
+      syncBackNav();
       return;
     }
     validateSelection();
@@ -626,6 +725,7 @@
       els.sheet.classList.remove('open');
       els.sheet.setAttribute('aria-hidden', 'true');
       els.sheetBody.innerHTML = '';
+      syncBackNav();
       return;
     }
     var html = '';
@@ -639,11 +739,13 @@
       els.sheet.classList.remove('open');
       els.sheet.setAttribute('aria-hidden', 'true');
       els.sheetBody.innerHTML = '';
+      syncBackNav();
       return;
     }
     els.sheetBody.innerHTML = html;
     els.sheet.classList.add('open');
     els.sheet.setAttribute('aria-hidden', 'false');
+    syncBackNav();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1163,6 +1265,7 @@
     renderOnboarding();
     els.onboarding.hidden = false;
     els.onboardingHide.checked = true;
+    syncBackNav();
   }
 
   function renderOnboarding() {
@@ -1185,6 +1288,7 @@
     if (els.onboardingHide.checked || skip) safeStore(LS_ONBOARD, '1');
     else safeRemove(LS_ONBOARD);
     els.onboarding.hidden = true;
+    syncBackNav();
   }
 
   /* ------------------------------------------------------------------ */
@@ -1399,10 +1503,12 @@
   function openExportMenu() {
     els.exportMenu.hidden = false;
     els.btnExport.setAttribute('aria-expanded', 'true');
+    syncBackNav();
   }
   function closeExportMenu() {
     els.exportMenu.hidden = true;
     els.btnExport.setAttribute('aria-expanded', 'false');
+    syncBackNav();
   }
   function toggleExportMenu() {
     if (els.exportMenu.hidden) openExportMenu(); else closeExportMenu();

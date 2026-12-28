@@ -1,5 +1,5 @@
 /*!
- * 한눈에 가족도 — 음성 입력(Web Speech API) 연속 녹음 · 중복 병합 헬퍼 (speech.js) v1.2.1
+ * 한눈에 가족도 — 음성 입력(Web Speech API) 연속 녹음 · 중복 병합 헬퍼 (speech.js) v1.2.2
  *
  * ① 연속 녹음(createSession)
  *   - 마이크 버튼을 한 번 누르면 녹음 시작 → 사용자가 다시 눌러 중지할 때까지 끊기지 않는다.
@@ -22,7 +22,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '1.2.1';
+  var VERSION = '1.2.2';
 
   // 자동 재연결까지 기다리는 시간(ms) — 무음으로 onend가 온 뒤 이만큼 뒤에 다시 듣는다
   var RESTART_DELAY = 160;

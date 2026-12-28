@@ -1,19 +1,19 @@
-/* 한눈에 가족도 — 오프라인 캐시 서비스 워커 (네트워크 우선 · v1.2.1)
+/* 한눈에 가족도 — 오프라인 캐시 서비스 워커 (네트워크 우선 · v1.2.2)
  * 화면(HTML/CSS/JS/아이콘/글꼴/도표 엔진)만 이 기기의 캐시에 보관합니다.
  * 외부 요청·분석 도구는 쓰지 않습니다.
  * 캐시 우선이 아니라 항상 네트워크를 먼저 받아 새 버전이 바로 반영되게 하고,
  * 오프라인일 때만 캐시로 대신합니다.
  */
-const VERSION = 'genogram-ecomap-v1.2.1';
+const VERSION = 'genogram-ecomap-v1.2.2';
 const CACHE = VERSION;
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=1.2.1',
-  './parser.js?v=1.2.1',
-  './speech.js?v=1.2.1',
-  './renderer.js?v=1.2.1',
-  './app.js?v=1.2.1',
+  './styles.css?v=1.2.2',
+  './parser.js?v=1.2.2',
+  './speech.js?v=1.2.2',
+  './renderer.js?v=1.2.2',
+  './app.js?v=1.2.2',
   './manifest.json',
   './privacy.html',
   './icons/icon-192.png',
