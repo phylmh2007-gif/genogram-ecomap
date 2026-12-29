@@ -224,15 +224,17 @@ test('14 shouldKeepListening: 사용자가 멈추지 않았고 치명 오류가 
   const active = { userStopped: false, finalized: false };
   assert.equal(S.shouldKeepListening(active), true);
   assert.equal(S.shouldKeepListening(active, 'no-speech'), true);
-  assert.equal(S.shouldKeepListening(active, 'network'), true);
+  assert.equal(S.shouldKeepListening(active, 'network'), false);
   assert.equal(S.shouldKeepListening(active, 'not-allowed'), false);
   assert.equal(S.shouldKeepListening(active, 'service-not-allowed'), false);
   assert.equal(S.shouldKeepListening(active, 'audio-capture'), false);
+  assert.equal(S.shouldKeepListening(active, 'language-not-supported'), false);
   assert.equal(S.shouldKeepListening({ userStopped: true, finalized: false }, 'no-speech'), false);
   assert.equal(S.shouldKeepListening({ userStopped: false, finalized: true }, 'no-speech'), false);
   assert.equal(S.shouldKeepListening(null), false);
   assert.equal(S.isFatalError('not-allowed'), true);
   assert.equal(S.isFatalError('audio-capture'), true);
+  assert.equal(S.isFatalError('network'), true);
   assert.equal(S.isFatalError('no-speech'), false);
   assert.equal(S.isFatalError('aborted'), false);
 });

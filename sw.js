@@ -4,16 +4,16 @@
  * 캐시 우선이 아니라 항상 네트워크를 먼저 받아 새 버전이 바로 반영되게 하고,
  * 오프라인일 때만 캐시로 대신합니다.
  */
-const VERSION = 'genogram-ecomap-v1.2.2';
+const VERSION = 'genogram-ecomap-v1.2.3';
 const CACHE = VERSION;
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=1.2.2',
-  './parser.js?v=1.2.2',
-  './speech.js?v=1.2.2',
-  './renderer.js?v=1.2.2',
-  './app.js?v=1.2.2',
+  './styles.css?v=1.2.3',
+  './parser.js?v=1.2.3',
+  './speech.js?v=1.2.3',
+  './renderer.js?v=1.2.3',
+  './app.js?v=1.2.3',
   './manifest.json',
   './privacy.html',
   './icons/icon-192.png',

@@ -1,13 +1,15 @@
 /*!
- * 한눈에 가족도 — 음성 입력(Web Speech API) 연속 녹음 · 중복 병합 헬퍼 (speech.js) v1.2.2
+ * 한눈에 가족도 — 음성 입력(Web Speech API) 연속 녹음 · 중복 병합 헬퍼 (speech.js) v1.2.3
  *
  * ① 연속 녹음(createSession)
  *   - 마이크 버튼을 한 번 누르면 녹음 시작 → 사용자가 다시 눌러 중지할 때까지 끊기지 않는다.
  *   - 무음·시간 초과 등으로 브라우저가 onend를 불러도 userStopped === false 이면
  *     짧은 지연(기본 160ms) 뒤 새 SpeechRecognition으로 자동 재연결한다.
- *   - no-speech 같은 일시 오류는 듣기를 끄지 않는다. 권한 거부(not-allowed·service-not-allowed)나
- *     마이크 없음(audio-capture), 한국어 미지원(language-not-supported)일 때만 깔끔하게 종료한다.
- *   - 중지 버튼을 누르면 userStopped = true 로 멈추고, 그때까지의 확정(final)·진행 중(interim) 문장을
+ *   - no-speech·aborted 같은 일시 오류는 듣기를 끄지 않는다. 권한 거부(not-allowed·service-not-allowed)나
+ *     인터넷 끊김(network), 마이크 없음(audio-capture), 한국어 미지원(language-not-supported)일 때만
+ *     깔끔하게 종료하고 안내한다.
+ *   - 중지 버튼을 누르면 userStopped = true 로 멈추고, 마지막 final이 최대 1.8초 늦게 도착할 수 있어
+ *     onend 또는 stopFallback(1800ms)까지 기다렸다가 그때까지의 확정(final)·진행 중(interim) 문장을
  *     중복 없이 합쳐 한 번만 반영한다.
  *
  * ② 중복 병합(appendUniqueTranscript / collapseSegments / joinSegments)
@@ -22,12 +24,12 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '1.2.2';
+  var VERSION = '1.2.3';
 
   // 자동 재연결까지 기다리는 시간(ms) — 무음으로 onend가 온 뒤 이만큼 뒤에 다시 듣는다
   var RESTART_DELAY = 160;
-  // 중지를 눌렀는데 onend가 오지 않을 때 마무리하는 안전 시간(ms)
-  var STOP_FALLBACK = 900;
+  // 중지를 누른 뒤 마지막 final·onend를 기다리는 안전 시간(ms) — 안드로이드 크롬은 최대 1.8초 늦게 온다
+  var STOP_FALLBACK = 1800;
 
   /* ── 기존(v1.1) 병합 헬퍼 — 이전 테스트·호출부와 호환 유지 ───────────── */
 
@@ -214,10 +216,11 @@
 
   /* ── 연속 녹음 상태 ────────────────────────────────────────────────── */
 
-  // 이 오류들만 녹음을 끝낸다. 나머지(no-speech·network·aborted 등)는 자동 재연결로 이어 간다.
+  // 이 오류들만 녹음을 끝내고 안내한다. 나머지(no-speech·aborted 등)는 자동 재연결로 이어 간다.
   var FATAL_ERRORS = {
     'not-allowed': '마이크 권한이 꺼져 있어요. 주소창 옆의 마이크 권한을 허용해 주세요.',
     'service-not-allowed': '마이크 권한이 꺼져 있어요. 브라우저 설정에서 마이크를 허용해 주세요.',
+    'network': '음성 인식에 인터넷 연결이 필요해요. 연결을 확인한 뒤 마이크를 다시 눌러 주세요.',
     'audio-capture': '마이크를 찾을 수 없어요. 다른 앱이 쓰고 있지 않은지 확인해 주세요.',
     'language-not-supported': '이 기기는 한국어 받아쓰기를 지원하지 않아요.'
   };
@@ -250,7 +253,7 @@
    *   lang:          'ko-KR' (기본)
    *   baseText:      녹음 시작 시점에 입력칸에 있던 글 (이 앞에 받아쓴 문장을 붙인다)
    *   restartDelay:  자동 재연결 지연(ms, 기본 160)
-   *   stopFallback:  중지 후 onend가 없을 때 마무리까지 기다리는 시간(ms, 기본 900)
+   *   stopFallback:  중지 후 마지막 final·onend를 기다리는 시간(ms, 기본 1800)
    *   onListening:   function (isListening, session) — 녹음 중 UI on/off
    *   onUpdate:      function (text, session) — 입력칸에 보여 줄 초안(중복 없음)
    *   onTransientError: function (err, session) — no-speech 외 일시 오류 안내용(선택)
@@ -422,7 +425,7 @@
       if (err === 'aborted') return; // 사용자가 멈췄거나 브라우저가 정리 — 뒤따르는 onend가 마무리한다
       if (FATAL_ERRORS[err]) { finalize('error', FATAL_ERRORS[err], err); return; }
       if (err === 'no-speech') return; // 일시 오류 — 끄지 않고 onend에서 자동 재연결한다
-      s.errorCount += 1; // network 등 일시 오류도 끄지 않고 조금 늦춰 다시 듣는다
+      s.errorCount += 1; // 그 밖의 일시 오류도 끄지 않고 조금 늦춰 다시 듣는다
       if (opts.onTransientError) opts.onTransientError(err, api);
     }
 
